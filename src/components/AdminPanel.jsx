@@ -1,0 +1,977 @@
+import React, { useEffect, useState } from 'react';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import {
+  getDownloadURL,
+  ref,
+  uploadBytes,
+  uploadBytesResumable,
+} from 'firebase/storage';
+import {
+  X,
+  Plus,
+  Trash2,
+  Upload,
+  Youtube,
+  CheckCircle2,
+  XCircle,
+  BookOpen,
+  Settings,
+  Users,
+  Video,
+  Unlock,
+  ExternalLink,
+} from 'lucide-react';
+import { db, storage } from '../lib/firebase';
+import { extractYouTubeId, formatRupees } from '../lib/mediaUtils';
+
+export default function AdminPanel({
+  isOpen,
+  onClose,
+  courses,
+  freeVideos,
+  paymentSettings,
+  onRefreshData,
+}) {
+  const [tab, setTab] = useState('courses'); // 'courses' | 'free' | 'approvals' | 'upi'
+  const [statusMsg, setStatusMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Course creation state
+  const [courseTitle, setCourseTitle] = useState('');
+  const [courseCategory, setCourseCategory] = useState('SSC');
+  const [coursePrice, setCoursePrice] = useState('499');
+  const [courseMrp, setCourseMrp] = useState('999');
+  const [courseDesc, setCourseDesc] = useState('');
+  const [thumbFile, setThumbFile] = useState(null);
+  const [creatingCourse, setCreatingCourse] = useState(false);
+
+  // Selected course lesson manager
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [lessons, setLessons] = useState([]);
+  const [lessonTitle, setLessonTitle] = useState('');
+  const [lessonDuration, setLessonDuration] = useState('');
+  const [lessonMode, setLessonMode] = useState('paid'); // 'paid' | 'youtube'
+  const [lessonYoutubeUrl, setLessonYoutubeUrl] = useState('');
+  const [lessonVideoFile, setLessonVideoFile] = useState(null);
+  const [lessonNotesFile, setLessonNotesFile] = useState(null);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [uploadingLesson, setUploadingLesson] = useState(false);
+
+  // Free YouTube video state
+  const [ytTitle, setYtTitle] = useState('');
+  const [ytSubject, setYtSubject] = useState('SSC Maths');
+  const [ytUrl, setYtUrl] = useState('');
+  const [ytDesc, setYtDesc] = useState('');
+  const [savingYt, setSavingYt] = useState(false);
+
+  // Approvals & Manual Unlock state
+  const [requests, setRequests] = useState([]);
+  const [loadingReqs, setLoadingReqs] = useState(false);
+  const [manualEmail, setManualEmail] = useState('');
+  const [manualCourseId, setManualCourseId] = useState('');
+
+  // UPI Settings state
+  const [upiId, setUpiId] = useState(paymentSettings?.upiId || '9279914292@ybl');
+  const [payeeName, setPayeeName] = useState(
+    paymentSettings?.payeeName || 'CK Jha - Medhavi Tutorial'
+  );
+  const [upiNote, setUpiNote] = useState(
+    paymentSettings?.instructions || 'Pay via PhonePe / GPay / Paytm and submit your 12-digit UTR.'
+  );
+  const [qrFile, setQrFile] = useState(null);
+  const [savingUpi, setSavingUpi] = useState(false);
+
+  useEffect(() => {
+    if (!selectedCourseId && courses.length > 0) {
+      setSelectedCourseId(courses[0].id);
+      setManualCourseId(courses[0].id);
+    }
+  }, [courses, selectedCourseId]);
+
+  useEffect(() => {
+    if (paymentSettings) {
+      setUpiId(paymentSettings.upiId || '9279914292@ybl');
+      setPayeeName(paymentSettings.payeeName || 'CK Jha - Medhavi Tutorial');
+      setUpiNote(paymentSettings.instructions || '');
+    }
+  }, [paymentSettings]);
+
+  const loadLessonsForCourse = async (cId) => {
+    if (!cId) {
+      setLessons([]);
+      return;
+    }
+    try {
+      const q = query(collection(db, 'courses', cId, 'lessons'), orderBy('order', 'asc'));
+      const snap = await getDocs(q);
+      setLessons(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    } catch {
+      setLessons([]);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && selectedCourseId) {
+      loadLessonsForCourse(selectedCourseId);
+    }
+  }, [isOpen, selectedCourseId]);
+
+  const loadPaymentRequests = async () => {
+    setLoadingReqs(true);
+    try {
+      const q = query(collection(db, 'paymentRequests'), orderBy('createdAt', 'desc'));
+      const snap = await getDocs(q);
+      setRequests(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    } catch {
+      setRequests([]);
+    } finally {
+      setLoadingReqs(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && tab === 'approvals') {
+      loadPaymentRequests();
+    }
+  }, [isOpen, tab]);
+
+  if (!isOpen) return null;
+
+  const notify = (msg) => {
+    setErrorMsg('');
+    setStatusMsg(msg);
+  };
+
+  const handleCreateCourse = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setStatusMsg('');
+    if (!courseTitle.trim()) {
+      setErrorMsg('Course title is required.');
+      return;
+    }
+    setCreatingCourse(true);
+    try {
+      let thumbnailUrl = '';
+      if (thumbFile) {
+        const clean = thumbFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const tRef = ref(storage, `course-thumbnails/${Date.now()}_${clean}`);
+        await uploadBytes(tRef, thumbFile);
+        thumbnailUrl = await getDownloadURL(tRef);
+      }
+      const created = await addDoc(collection(db, 'courses'), {
+        title: courseTitle.trim(),
+        category: courseCategory,
+        price: Number(coursePrice) || 0,
+        mrp: Number(courseMrp) || 0,
+        description: courseDesc.trim(),
+        thumbnailUrl,
+        isPublished: true,
+        createdAt: serverTimestamp(),
+      });
+      setCourseTitle('');
+      setCourseDesc('');
+      setThumbFile(null);
+      setSelectedCourseId(created.id);
+      notify('Course created and published!');
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not create course.');
+    } finally {
+      setCreatingCourse(false);
+    }
+  };
+
+  const handleDeleteCourse = async (courseId) => {
+    if (!window.confirm('Delete this course from the catalog?')) return;
+    try {
+      await deleteDoc(doc(db, 'courses', courseId));
+      notify('Course deleted.');
+      if (selectedCourseId === courseId) setSelectedCourseId('');
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Delete failed.');
+    }
+  };
+
+  const handleAddLesson = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setStatusMsg('');
+    if (!selectedCourseId) {
+      setErrorMsg('Select a course first.');
+      return;
+    }
+    if (!lessonTitle.trim()) {
+      setErrorMsg('Enter lesson title.');
+      return;
+    }
+
+    if (lessonMode === 'youtube') {
+      if (!extractYouTubeId(lessonYoutubeUrl)) {
+        setErrorMsg('Enter a valid YouTube video URL.');
+        return;
+      }
+      setUploadingLesson(true);
+      try {
+        await addDoc(collection(db, 'courses', selectedCourseId, 'lessons'), {
+          title: lessonTitle.trim(),
+          duration: lessonDuration.trim(),
+          order: lessons.length + 1,
+          isFree: true,
+          videoType: 'youtube',
+          youtubeUrl: lessonYoutubeUrl.trim(),
+          createdAt: serverTimestamp(),
+        });
+        setLessonTitle('');
+        setLessonDuration('');
+        setLessonYoutubeUrl('');
+        await loadLessonsForCourse(selectedCourseId);
+        notify('Free YouTube preview lesson added!');
+      } catch (err) {
+        setErrorMsg(err?.message || 'Failed to add YouTube lesson.');
+      } finally {
+        setUploadingLesson(false);
+      }
+      return;
+    }
+
+    // Paid video upload to Firebase Storage
+    if (!lessonVideoFile) {
+      setErrorMsg('Select a video file (.mp4 / .mov / .webm) to upload.');
+      return;
+    }
+
+    setUploadingLesson(true);
+    setUploadPct(0);
+    try {
+      const cleanVideoName = lessonVideoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const videoStoragePath = `paid-videos/${selectedCourseId}/${Date.now()}_${cleanVideoName}`;
+      const videoRef = ref(storage, videoStoragePath);
+
+      await new Promise((resolve, reject) => {
+        const task = uploadBytesResumable(videoRef, lessonVideoFile);
+        task.on(
+          'state_changed',
+          (snap) => {
+            const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+            setUploadPct(pct);
+          },
+          reject,
+          resolve
+        );
+      });
+
+      let notesPath = '';
+      if (lessonNotesFile) {
+        const cleanNotes = lessonNotesFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        notesPath = `course-notes/${selectedCourseId}/${Date.now()}_${cleanNotes}`;
+        await uploadBytes(ref(storage, notesPath), lessonNotesFile);
+      }
+
+      const lessonRef = await addDoc(collection(db, 'courses', selectedCourseId, 'lessons'), {
+        title: lessonTitle.trim(),
+        duration: lessonDuration.trim(),
+        order: lessons.length + 1,
+        isFree: false,
+        videoType: 'storage',
+        createdAt: serverTimestamp(),
+      });
+
+      await setDoc(doc(db, 'courses', selectedCourseId, 'lessons', lessonRef.id, 'private', 'media'), {
+        storagePath: videoStoragePath,
+        fileName: cleanVideoName,
+        notesPath,
+        updatedAt: serverTimestamp(),
+      });
+
+      setLessonTitle('');
+      setLessonDuration('');
+      setLessonVideoFile(null);
+      setLessonNotesFile(null);
+      setUploadPct(0);
+      await loadLessonsForCourse(selectedCourseId);
+      notify('Paid video uploaded & locked securely in Firebase Storage!');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Video upload failed.');
+    } finally {
+      setUploadingLesson(false);
+    }
+  };
+
+  const handleDeleteLesson = async (lesson) => {
+    if (!window.confirm(`Delete lesson "${lesson.title}"?`)) return;
+    try {
+      await deleteDoc(doc(db, 'courses', selectedCourseId, 'lessons', lesson.id));
+      await loadLessonsForCourse(selectedCourseId);
+      notify('Lesson deleted.');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not delete lesson.');
+    }
+  };
+
+  const handleAddFreeVideo = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setStatusMsg('');
+    if (!ytTitle.trim() || !extractYouTubeId(ytUrl)) {
+      setErrorMsg('Please enter a video title and valid YouTube link.');
+      return;
+    }
+    setSavingYt(true);
+    try {
+      await addDoc(collection(db, 'freeVideos'), {
+        title: ytTitle.trim(),
+        subject: ytSubject.trim() || 'Competition Class',
+        youtubeUrl: ytUrl.trim(),
+        description: ytDesc.trim(),
+        createdAt: serverTimestamp(),
+      });
+      setYtTitle('');
+      setYtUrl('');
+      setYtDesc('');
+      notify('Free YouTube video published!');
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to save YouTube video.');
+    } finally {
+      setSavingYt(false);
+    }
+  };
+
+  const handleDeleteFreeVideo = async (id) => {
+    try {
+      await deleteDoc(doc(db, 'freeVideos', id));
+      notify('Free video removed.');
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Delete failed.');
+    }
+  };
+
+  const handleApproveRequest = async (reqItem) => {
+    try {
+      const enrollId = `${reqItem.uid}_${reqItem.courseId}`;
+      await setDoc(doc(db, 'enrollments', enrollId), {
+        uid: reqItem.uid,
+        courseId: reqItem.courseId,
+        courseTitle: reqItem.courseTitle,
+        studentEmail: reqItem.studentEmail || '',
+        studentPhone: reqItem.studentPhone || '',
+        utr: reqItem.utr || '',
+        approvedAt: serverTimestamp(),
+      });
+      await updateDoc(doc(db, 'paymentRequests', reqItem.id), {
+        status: 'approved',
+        reviewedAt: serverTimestamp(),
+      });
+      await loadPaymentRequests();
+      notify(`Unlocked "${reqItem.courseTitle}" for ${reqItem.studentEmail || reqItem.studentName}!`);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Approval failed.');
+    }
+  };
+
+  const handleRejectRequest = async (reqItem) => {
+    try {
+      await updateDoc(doc(db, 'paymentRequests', reqItem.id), {
+        status: 'rejected',
+        reviewedAt: serverTimestamp(),
+      });
+      await loadPaymentRequests();
+      notify('Payment request marked rejected.');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Reject failed.');
+    }
+  };
+
+  const handleManualUnlock = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setStatusMsg('');
+    if (!manualEmail.trim() || !manualCourseId) {
+      setErrorMsg('Enter student registered email and select a course.');
+      return;
+    }
+    try {
+      const uq = query(collection(db, 'users'), where('email', '==', manualEmail.trim()));
+      const uSnap = await getDocs(uq);
+      if (uSnap.empty) {
+        setErrorMsg('No student account found with that email. Ask student to sign in once first.');
+        return;
+      }
+      const userDoc = uSnap.docs[0].data();
+      const targetCourse = courses.find((c) => c.id === manualCourseId);
+      const enrollId = `${userDoc.uid}_${manualCourseId}`;
+      await setDoc(doc(db, 'enrollments', enrollId), {
+        uid: userDoc.uid,
+        courseId: manualCourseId,
+        courseTitle: targetCourse?.title || 'Course',
+        studentEmail: userDoc.email,
+        studentPhone: userDoc.phone || '',
+        utr: 'OFFLINE_CENTER_UNLOCK',
+        approvedAt: serverTimestamp(),
+      });
+      setManualEmail('');
+      notify(`Course unlocked manually for ${userDoc.email}!`);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Manual unlock failed.');
+    }
+  };
+
+  const handleSaveUpiSettings = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setStatusMsg('');
+    setSavingUpi(true);
+    try {
+      let qrImageUrl = paymentSettings?.qrImageUrl || '';
+      if (qrFile) {
+        if (qrImageUrl) {
+          // ignore if old url cannot be deleted
+        }
+        const clean = qrFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const qRef = ref(storage, `payment-qr/qr_${Date.now()}_${clean}`);
+        await uploadBytes(qRef, qrFile);
+        qrImageUrl = await getDownloadURL(qRef);
+      }
+      await setDoc(
+        doc(db, 'settings', 'payment'),
+        {
+          upiId: upiId.trim(),
+          payeeName: payeeName.trim(),
+          instructions: upiNote.trim(),
+          qrImageUrl,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setQrFile(null);
+      notify('UPI & QR settings saved!');
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not save UPI settings.');
+    } finally {
+      setSavingUpi(false);
+    }
+  };
+
+  const clearCustomQr = async () => {
+    try {
+      await setDoc(doc(db, 'settings', 'payment'), { qrImageUrl: '' }, { merge: true });
+      notify('Switched back to auto-generated dynamic UPI QR!');
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not reset QR.');
+    }
+  };
+
+  return (
+    <div className="lms-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="lms-modal-card admin-modal" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="lms-modal-close" onClick={onClose} aria-label="Close admin">
+          <X size={19} />
+        </button>
+
+        <div className="admin-head">
+          <div>
+            <span className="section-tag gold">CK Jha Sir • Admin Dashboard</span>
+            <h3>Manage Courses, Videos &amp; Student Approvals</h3>
+          </div>
+          <div className="admin-tabs">
+            <button
+              type="button"
+              className={`mock-tab ${tab === 'courses' ? 'active' : ''}`}
+              onClick={() => setTab('courses')}
+            >
+              <BookOpen size={14} /> Paid Courses
+            </button>
+            <button
+              type="button"
+              className={`mock-tab ${tab === 'free' ? 'active' : ''}`}
+              onClick={() => setTab('free')}
+            >
+              <Youtube size={14} /> Free Videos
+            </button>
+            <button
+              type="button"
+              className={`mock-tab ${tab === 'approvals' ? 'active' : ''}`}
+              onClick={() => setTab('approvals')}
+            >
+              <Users size={14} /> Approvals
+            </button>
+            <button
+              type="button"
+              className={`mock-tab ${tab === 'upi' ? 'active' : ''}`}
+              onClick={() => setTab('upi')}
+            >
+              <Settings size={14} /> UPI &amp; QR
+            </button>
+          </div>
+        </div>
+
+        {statusMsg && <div className="admin-status-ok">{statusMsg}</div>}
+        {errorMsg && <div className="form-error">{errorMsg}</div>}
+
+        {/* TAB 1: PAID COURSES & VIDEO UPLOAD */}
+        {tab === 'courses' && (
+          <div className="admin-two-col">
+            <div className="admin-panel-box">
+              <h4><Plus size={16} /> Create New Course with Price Tag</h4>
+              <form onSubmit={handleCreateCourse} className="admin-form">
+                <label>
+                  Course Title *
+                  <input
+                    type="text"
+                    placeholder="e.g., SSC CGL Maths Foundation Batch"
+                    value={courseTitle}
+                    onChange={(e) => setCourseTitle(e.target.value)}
+                  />
+                </label>
+
+                <div className="form-row">
+                  <label>
+                    Exam Category
+                    <select
+                      value={courseCategory}
+                      onChange={(e) => setCourseCategory(e.target.value)}
+                    >
+                      <option value="SSC">SSC</option>
+                      <option value="BANK">BANK</option>
+                      <option value="RAILWAY">RAILWAY</option>
+                      <option value="DEFENCE">DEFENCE</option>
+                      <option value="STATE EXAMS">STATE EXAMS</option>
+                    </select>
+                  </label>
+                  <label>
+                    Selling Price (₹) *
+                    <input
+                      type="number"
+                      min="0"
+                      value={coursePrice}
+                      onChange={(e) => setCoursePrice(e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                <div className="form-row">
+                  <label>
+                    Original MRP (₹)
+                    <input
+                      type="number"
+                      min="0"
+                      value={courseMrp}
+                      onChange={(e) => setCourseMrp(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Course Thumbnail (Optional)
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+                </div>
+
+                <label>
+                  Description
+                  <textarea
+                    rows={2}
+                    placeholder="Topics covered, validity, notes..."
+                    value={courseDesc}
+                    onChange={(e) => setCourseDesc(e.target.value)}
+                  />
+                </label>
+
+                <button type="submit" className="btn btn-saffron" disabled={creatingCourse}>
+                  {creatingCourse ? 'Creating...' : 'Create & Publish Course'}
+                </button>
+              </form>
+
+              <div className="admin-list-block">
+                <h5>Existing Courses ({courses.length})</h5>
+                {courses.map((c) => (
+                  <div
+                    key={c.id}
+                    className={`admin-list-row ${selectedCourseId === c.id ? 'selected' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="row-select-btn"
+                      onClick={() => setSelectedCourseId(c.id)}
+                    >
+                      <strong>{c.title}</strong>
+                      <span>{c.category} • {formatRupees(c.price)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-danger-btn"
+                      onClick={() => handleDeleteCourse(c.id)}
+                      aria-label="Delete course"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Right: Upload Paid Video / Free Preview to Selected Course */}
+            <div className="admin-panel-box">
+              <h4><Video size={16} /> Upload Videos to Selected Course</h4>
+              {!selectedCourseId ? (
+                <p className="muted-p">Create or select a course on the left to add videos.</p>
+              ) : (
+                <>
+                  <form onSubmit={handleAddLesson} className="admin-form">
+                    <div className="lesson-mode-switch">
+                      <button
+                        type="button"
+                        className={`mock-tab ${lessonMode === 'paid' ? 'active' : ''}`}
+                        onClick={() => setLessonMode('paid')}
+                      >
+                        <Upload size={14} /> Paid Video (Firebase)
+                      </button>
+                      <button
+                        type="button"
+                        className={`mock-tab ${lessonMode === 'youtube' ? 'active' : ''}`}
+                        onClick={() => setLessonMode('youtube')}
+                      >
+                        <Youtube size={14} /> Free Demo (YouTube)
+                      </button>
+                    </div>
+
+                    <div className="form-row">
+                      <label>
+                        Lesson Title *
+                        <input
+                          type="text"
+                          placeholder="e.g., Class 01 - Percentage Basics"
+                          value={lessonTitle}
+                          onChange={(e) => setLessonTitle(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Duration (Optional)
+                        <input
+                          type="text"
+                          placeholder="e.g., 42 min"
+                          value={lessonDuration}
+                          onChange={(e) => setLessonDuration(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    {lessonMode === 'youtube' ? (
+                      <label>
+                        YouTube Video Link *
+                        <input
+                          type="url"
+                          placeholder="https://www.youtube.com/watch?v=..."
+                          value={lessonYoutubeUrl}
+                          onChange={(e) => setLessonYoutubeUrl(e.target.value)}
+                        />
+                      </label>
+                    ) : (
+                      <>
+                        <label>
+                          Select Paid Video File (.mp4 / .mov / .webm) *
+                          <input
+                            type="file"
+                            accept="video/*"
+                            onChange={(e) => setLessonVideoFile(e.target.files?.[0] || null)}
+                          />
+                        </label>
+                        <label>
+                          PDF Class Notes (Optional)
+                          <input
+                            type="file"
+                            accept="application/pdf"
+                            onChange={(e) => setLessonNotesFile(e.target.files?.[0] || null)}
+                          />
+                        </label>
+                      </>
+                    )}
+
+                    {uploadingLesson && lessonMode === 'paid' && (
+                      <div className="upload-progress-box">
+                        <div className="mock-progress-bar">
+                          <div
+                            className="mock-progress-fill"
+                            style={{ width: `${uploadPct}%` }}
+                          />
+                        </div>
+                        <span>Uploading to Firebase Storage: {uploadPct}%</span>
+                      </div>
+                    )}
+
+                    <button type="submit" className="btn btn-saffron" disabled={uploadingLesson}>
+                      {uploadingLesson
+                        ? 'Uploading...'
+                        : lessonMode === 'paid'
+                        ? 'Upload Paid Video'
+                        : 'Add Free YouTube Preview'}
+                    </button>
+                  </form>
+
+                  <div className="admin-list-block">
+                    <h5>Lessons in Course ({lessons.length})</h5>
+                    {lessons.map((l, idx) => (
+                      <div key={l.id} className="admin-list-row">
+                        <div className="row-info">
+                          <strong>{idx + 1}. {l.title}</strong>
+                          <span>{l.isFree ? 'Free YouTube Preview' : 'Paid Locked Video'}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="icon-danger-btn"
+                          onClick={() => handleDeleteLesson(l)}
+                          aria-label="Delete lesson"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: FREE YOUTUBE VIDEOS */}
+        {tab === 'free' && (
+          <div className="admin-two-col">
+            <div className="admin-panel-box">
+              <h4><Youtube size={16} /> Add Free YouTube Video</h4>
+              <form onSubmit={handleAddFreeVideo} className="admin-form">
+                <label>
+                  Video Title *
+                  <input
+                    type="text"
+                    placeholder="e.g., SSC GD Reasoning Marathon by CK Jha Sir"
+                    value={ytTitle}
+                    onChange={(e) => setYtTitle(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Subject / Exam Tag
+                  <input
+                    type="text"
+                    placeholder="e.g., SSC Maths / Railway GK"
+                    value={ytSubject}
+                    onChange={(e) => setYtSubject(e.target.value)}
+                  />
+                </label>
+                <label>
+                  YouTube Link *
+                  <input
+                    type="url"
+                    placeholder="https://youtu.be/... or youtube.com/watch?v=..."
+                    value={ytUrl}
+                    onChange={(e) => setYtUrl(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Short Description (Optional)
+                  <textarea
+                    rows={2}
+                    value={ytDesc}
+                    onChange={(e) => setYtDesc(e.target.value)}
+                  />
+                </label>
+                <button type="submit" className="btn btn-saffron" disabled={savingYt}>
+                  {savingYt ? 'Publishing...' : 'Publish Free Video'}
+                </button>
+              </form>
+            </div>
+
+            <div className="admin-panel-box">
+              <h4>Published Free Videos ({freeVideos.length})</h4>
+              <div className="admin-list-block">
+                {freeVideos.map((v) => (
+                  <div key={v.id} className="admin-list-row">
+                    <div className="row-info">
+                      <strong>{v.title}</strong>
+                      <span>{v.subject}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-danger-btn"
+                      onClick={() => handleDeleteFreeVideo(v.id)}
+                      aria-label="Delete free video"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: PAYMENT APPROVALS & MANUAL UNLOCK */}
+        {tab === 'approvals' && (
+          <div className="admin-approvals-wrap">
+            <div className="admin-panel-box">
+              <h4><Unlock size={16} /> Manual Unlock (Cash / Direct Offline Payment)</h4>
+              <form onSubmit={handleManualUnlock} className="manual-unlock-row">
+                <input
+                  type="email"
+                  placeholder="Student registered email (e.g., rahul@gmail.com)"
+                  value={manualEmail}
+                  onChange={(e) => setManualEmail(e.target.value)}
+                />
+                <select
+                  value={manualCourseId}
+                  onChange={(e) => setManualCourseId(e.target.value)}
+                >
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title} ({formatRupees(c.price)})
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className="btn btn-saffron btn-sm">
+                  Unlock Course
+                </button>
+              </form>
+            </div>
+
+            <div className="admin-panel-box">
+              <div className="approvals-header">
+                <h4>Student UPI Payment Requests ({requests.length})</h4>
+                <button type="button" className="dark-pill-btn" onClick={loadPaymentRequests}>
+                  Refresh
+                </button>
+              </div>
+
+              {loadingReqs ? (
+                <p className="muted-p">Loading payment requests...</p>
+              ) : requests.length === 0 ? (
+                <p className="muted-p">No UPI payment requests submitted yet.</p>
+              ) : (
+                <div className="approvals-list">
+                  {requests.map((r) => (
+                    <div key={r.id} className="approval-card">
+                      <div className="approval-info">
+                        <div className="approval-top-row">
+                          <strong>{r.courseTitle}</strong>
+                          <span className={`req-status ${r.status}`}>{r.status}</span>
+                        </div>
+                        <div className="approval-meta">
+                          <span>Student: {r.studentName} ({r.studentEmail})</span>
+                          <span>Phone: {r.studentPhone}</span>
+                          <span>Amount: <strong>{formatRupees(r.amount)}</strong></span>
+                          <span>UTR: <code>{r.utr}</code></span>
+                        </div>
+                        {r.proofUrl && (
+                          <a
+                            href={r.proofUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="proof-link"
+                          >
+                            <ExternalLink size={13} /> View Payment Screenshot
+                          </a>
+                        )}
+                      </div>
+
+                      {r.status === 'pending' && (
+                        <div className="approval-actions">
+                          <button
+                            type="button"
+                            className="btn btn-saffron btn-sm"
+                            onClick={() => handleApproveRequest(r)}
+                          >
+                            <CheckCircle2 size={15} /> Approve &amp; Unlock
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-dark-outline btn-sm"
+                            onClick={() => handleRejectRequest(r)}
+                          >
+                            <XCircle size={15} /> Reject
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: UPI & QR SETTINGS */}
+        {tab === 'upi' && (
+          <div className="admin-panel-box">
+            <h4><Settings size={16} /> Configure UPI ID &amp; Payment QR Code</h4>
+            <form onSubmit={handleSaveUpiSettings} className="admin-form">
+              <div className="form-row">
+                <label>
+                  Official UPI ID *
+                  <input
+                    type="text"
+                    placeholder="e.g., 9279914292@ybl"
+                    value={upiId}
+                    onChange={(e) => setUpiId(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Payee Display Name *
+                  <input
+                    type="text"
+                    placeholder="e.g., CK Jha - Medhavi Tutorial"
+                    value={payeeName}
+                    onChange={(e) => setPayeeName(e.target.value)}
+                  />
+                </label>
+              </div>
+              <label>
+                Payment Instructions for Students
+                <textarea
+                  rows={2}
+                  value={upiNote}
+                  onChange={(e) => setUpiNote(e.target.value)}
+                />
+              </label>
+              <label>
+                Upload Custom PhonePe / GPay QR Image (Optional — otherwise dynamic QR is auto-generated)
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setQrFile(e.target.files?.[0] || null)}
+                />
+              </label>
+
+              <div className="upi-btn-row">
+                <button type="submit" className="btn btn-saffron" disabled={savingUpi}>
+                  {savingUpi ? 'Saving...' : 'Save UPI Settings'}
+                </button>
+                {paymentSettings?.qrImageUrl && (
+                  <button type="button" className="btn btn-dark-outline" onClick={clearCustomQr}>
+                    Use Auto-Generated Dynamic QR
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

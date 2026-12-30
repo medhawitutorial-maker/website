@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'medhawitutorial@gmail.com';
+    }
+
+    function isEnrolled(courseId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + courseId));
+    }
+
+    // Student profiles
+    match /users/{uid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow create, update: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid == uid
+        && (!('role' in request.resource.data) || request.resource.data.role == 'student')
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Payment UPI / QR settings (public read, admin write)
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Free standalone YouTube videos
+    match /freeVideos/{videoId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Courses catalog (metadata + price)
+    match /courses/{courseId} {
+      allow read: if resource.data.isPublished == true || isAdmin();
+      allow write: if isAdmin();
+
+      // Public syllabus metadata (title, duration, order, isFree, youtubeUrl for free previews)
+      match /lessons/{lessonId} {
+        allow read: if get(/databases/$(database)/documents/courses/$(courseId)).data.isPublished == true || isAdmin();
+        allow write: if isAdmin();
+
+        // Locked paid video storage paths & notes (only enrolled students or admin)
+        match /private/{docName} {
+          allow read: if isAdmin() || isEnrolled(courseId);
+          allow write: if isAdmin();
+        }
+      }
+    }
+
+    // Manual UPI payment verification requests
+    match /paymentRequests/{reqId} {
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    // Course enrollments (ONLY admin can grant or revoke access)
+    match /enrollments/{enrollId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow write: if isAdmin();
+    }
+  }
+}

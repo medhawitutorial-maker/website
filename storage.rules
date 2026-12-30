@@ -1,0 +1,53 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'medhawitutorial@gmail.com';
+    }
+
+    function isEnrolled(courseId) {
+      return isSignedIn()
+        && firestore.exists(/databases/(default)/documents/enrollments/$(request.auth.uid + '_' + courseId));
+    }
+
+    // Paid course videos: strictly locked unless enrolled or admin
+    match /paid-videos/{courseId}/{allPaths=**} {
+      allow read: if isAdmin() || isEnrolled(courseId);
+      allow write: if isAdmin();
+    }
+
+    // Paid course PDF notes: locked unless enrolled or admin
+    match /course-notes/{courseId}/{allPaths=**} {
+      allow read: if isAdmin() || isEnrolled(courseId);
+      allow write: if isAdmin();
+    }
+
+    // Public course thumbnails & UPI QR image
+    match /course-thumbnails/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /payment-qr/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Student payment screenshot proofs
+    match /payment-proofs/{uid}/{allPaths=**} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow write: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.size < 8 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*')
+      );
+    }
+  }
+}
