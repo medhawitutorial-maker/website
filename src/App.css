@@ -3573,6 +3573,7 @@
 
 
 .footer-credit {
+  margin-top: 0.3rem;
   color: var(--gold);
   font-weight: 700;
 }
