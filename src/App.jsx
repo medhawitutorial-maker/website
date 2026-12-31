@@ -33,7 +33,6 @@ import { auth, db, isAdminUser } from './lib/firebase';
 import MtLogo from './components/MtLogo';
 import MockPracticeWidget from './components/MockPracticeWidget';
 import AuthModal from './components/AuthModal';
-import FreeVideosSection from './components/FreeVideosSection';
 import CoursesSection from './components/CoursesSection';
 import CoursePlayerModal from './components/CoursePlayerModal';
 import CheckoutModal from './components/CheckoutModal';
@@ -338,11 +337,11 @@ export default function App() {
             <a href="#top" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
               Home
             </a>
-            <a href="#free-videos" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
-              Free Videos
+            <a href="#courses-hub" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
+              Courses
             </a>
-            <a href="#paid-courses" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
-              Paid Courses
+            <a href="#courses" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
+              Batches
             </a>
             <a href="#sunday-test" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
               Sunday Test
@@ -498,9 +497,10 @@ export default function App() {
               </div>
 
               <p className="hero-desc">
-                Target <strong>SSC, Bank, Railway, Defence &amp; State Exams</strong> with
-                structured <strong>Digital Board Teaching</strong>, online{' '}
-                <strong>Recorded Courses</strong>, daily <strong>Doubt Clearing</strong>, and{' '}
+                Target <strong>SSC, Bank, Railway, Defence, State Exams</strong> &amp;{' '}
+                <strong>Academic Classes (Hindi &amp; English Medium)</strong> with{' '}
+                <strong>Digital Board Teaching</strong>, online{' '}
+                <strong>Free &amp; Paid Courses</strong>, daily <strong>Doubt Clearing</strong>, and{' '}
                 <strong>Free Sunday Mega Test Series</strong> at Baghwa High School Ground.
               </p>
 
@@ -517,13 +517,13 @@ export default function App() {
               </div>
 
               <div className="hero-cta-row">
-                <a href="#paid-courses" className="btn btn-saffron btn-lg">
-                  Explore Paid Courses
+                <a href="#courses-hub" className="btn btn-saffron btn-lg">
+                  Explore Courses (Free &amp; Paid)
                   <ArrowRight size={18} />
                 </a>
-                <a href="#free-videos" className="btn btn-dark-glass btn-lg">
+                <a href="#sunday-test" className="btn btn-dark-glass btn-lg">
                   <Megaphone size={17} />
-                  Free YouTube Videos
+                  Sunday Free Test
                 </a>
               </div>
             </div>
@@ -589,27 +589,22 @@ export default function App() {
           <div className="exam-marquee-track">
             {[...Array(2)].map((_, dup) => (
               <div key={dup} className="exam-marquee-items">
-                <span>★ BEST FOR COMPETITION CLASSES ★</span>
+                <span>★ COMPETITION &amp; ACADEMIC CLASSES ★</span>
                 <span>BY CK JHA SIR • BAGHWA</span>
-                <span>FREE YOUTUBE DEMO CLASSES</span>
-                <span>PAID ONLINE BATCHES • UPI / QR UNLOCK</span>
-                <span>SSC • BANK • RAILWAY • DEFENCE</span>
+                <span>ACADEMIC (HINDI MEDIUM • CLASS 6–12)</span>
+                <span>ACADEMIC (ENGLISH MEDIUM • CBSE/BOARD)</span>
+                <span>SSC • BANK • RAILWAY • DEFENCE • STATE EXAMS</span>
+                <span>FREE &amp; PAID COURSES • UPI QR SCREENSHOT UNLOCK</span>
                 <span>FREE SUNDAY TEST SERIES • 10 AM – 12 PM</span>
               </div>
             ))}
           </div>
         </div>
 
-        {/* FREE YOUTUBE DEMO VIDEOS */}
-        <FreeVideosSection
-          videos={freeVideos}
-          isAdmin={isAdmin}
-          onOpenAdmin={() => setAdminOpen(true)}
-        />
-
-        {/* PAID RECORDED COURSES WITH PRICE TAG */}
+        {/* UNIFIED COURSES LIBRARY (FREE & PAID WITH FILTERS) */}
         <CoursesSection
           courses={courses}
+          freeVideos={freeVideos}
           enrollmentsMap={enrollmentsMap}
           pendingCourseIds={pendingCourseIds}
           isAdmin={isAdmin}
@@ -799,14 +794,15 @@ export default function App() {
           </div>
         </section>
 
-        {/* COMPETITION CLASSES EXPLORER */}
+        {/* COMPETITION & ACADEMIC BATCHES EXPLORER */}
         <section id="courses" className="section">
           <div className="container">
             <div className="section-head center">
-              <span className="section-tag gold">★ Best For Competition Classes ★</span>
-              <h2>Targeted Batches for Every Major Government Exam</h2>
+              <span className="section-tag gold">★ Competition &amp; Academic Batches ★</span>
+              <h2>Targeted Batches for Competition &amp; School Boards</h2>
               <p>
-                Select any exam track below to view covered papers, core subjects, and batch timings.
+                Select any Competition or Academic (Hindi Medium / English Medium) track below to
+                view covered exams, subjects, and batch timings.
               </p>
             </div>
 
@@ -1045,7 +1041,7 @@ export default function App() {
 
                 <div className="form-row">
                   <label>
-                    Target Exam Category
+                    Target Exam / Academic Stream
                     <select
                       value={formData.exam}
                       onChange={(e) => setFormData({ ...formData, exam: e.target.value })}
@@ -1055,6 +1051,12 @@ export default function App() {
                       <option value="RAILWAY">RAILWAY (NTPC / Group D / ALP)</option>
                       <option value="DEFENCE">DEFENCE (NDA / CDS / Agniveer)</option>
                       <option value="STATE EXAMS">STATE EXAMS (BSSC / Police / SI)</option>
+                      <option value="ACADEMIC (HINDI MEDIUM)">
+                        ACADEMIC (HINDI MEDIUM • Class 6–12)
+                      </option>
+                      <option value="ACADEMIC (ENGLISH MEDIUM)">
+                        ACADEMIC (ENGLISH MEDIUM • CBSE/Board)
+                      </option>
                       <option value="OTHER EXAMS">OTHER COMPETITIVE EXAMS</option>
                     </select>
                   </label>
@@ -1116,8 +1118,8 @@ export default function App() {
 
           <div className="footer-links">
             <a href="#top" onClick={() => setIntroActive(false)}>Home</a>
-            <a href="#free-videos">Free Videos</a>
-            <a href="#paid-courses">Paid Courses</a>
+            <a href="#courses-hub">Courses</a>
+            <a href="#courses">Batches</a>
             <a href="#sunday-test">Sunday Test</a>
             <a href="#join-us">Register</a>
           </div>
@@ -1190,7 +1192,13 @@ export default function App() {
       <CoursePlayerModal
         course={activeCourse}
         user={user}
-        isEnrolled={Boolean(activeCourse && (isAdmin || enrollmentsMap[activeCourse.id]))}
+        isEnrolled={Boolean(
+          activeCourse &&
+            (activeCourse.isFree ||
+              Number(activeCourse.price) === 0 ||
+              isAdmin ||
+              enrollmentsMap[activeCourse.id])
+        )}
         isPending={Boolean(activeCourse && pendingCourseIds.has(activeCourse.id))}
         onClose={() => setActiveCourse(null)}
         onBuyCourse={handleBuyCourse}

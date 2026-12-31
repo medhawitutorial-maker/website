@@ -16,15 +16,20 @@ service firebase.storage {
         && firestore.exists(/databases/(default)/documents/enrollments/$(request.auth.uid + '_' + courseId));
     }
 
-    // Paid course videos: strictly locked unless enrolled or admin
+    function isFreeCourse(courseId) {
+      let c = firestore.get(/databases/(default)/documents/courses/$(courseId)).data;
+      return c.isFree == true || c.price == 0;
+    }
+
+    // Course videos: accessible if free course, enrolled, or admin
     match /paid-videos/{courseId}/{allPaths=**} {
-      allow read: if isAdmin() || isEnrolled(courseId);
+      allow read: if isAdmin() || isFreeCourse(courseId) || isEnrolled(courseId);
       allow write: if isAdmin();
     }
 
-    // Paid course PDF notes: locked unless enrolled or admin
+    // Course PDF notes
     match /course-notes/{courseId}/{allPaths=**} {
-      allow read: if isAdmin() || isEnrolled(courseId);
+      allow read: if isAdmin() || isFreeCourse(courseId) || isEnrolled(courseId);
       allow write: if isAdmin();
     }
 

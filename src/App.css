@@ -1065,10 +1065,10 @@
   font-size: 0.92rem;
 }
 
-/* ===== COMPETITION CLASSES EXPLORER (FULL DARK) ===== */
+/* ===== COMPETITION & ACADEMIC BATCHES EXPLORER ===== */
 .exam-selector-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.8rem;
   margin-bottom: 1.4rem;
 }
@@ -2078,7 +2078,7 @@
 
   .mock-tabs {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     width: 100%;
   }
 
@@ -3228,5 +3228,261 @@
   .qr-frame {
     max-width: 190px;
     margin-inline: auto;
+  }
+}
+
+
+/* ===== UNIFIED COURSES FILTER PANEL, SCREENSHOT DROPZONE & MOBILE-FIRST POLISH ===== */
+.courses-filter-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  backdrop-filter: blur(12px);
+  border-radius: 18px;
+  padding: 0.85rem;
+  margin-bottom: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.type-filter-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.type-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.55rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.type-filter-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.type-filter-btn.active {
+  background: linear-gradient(135deg, var(--saffron), #ea580c);
+  border-color: var(--saffron-bright);
+  color: #fff;
+  box-shadow: 0 10px 24px -10px rgba(249, 115, 22, 0.65);
+}
+
+.filter-count {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+  color: inherit;
+}
+
+.cat-filter-scroll {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding-bottom: 0.2rem;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cat-filter-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.cat-filter-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+  flex-shrink: 0;
+  padding-left: 0.2rem;
+}
+
+.cat-chip {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0.36rem 0.82rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.cat-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.cat-chip.active {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.free-badge-pill.right-top,
+.course-cat-pill.right {
+  left: auto;
+  right: 10px;
+}
+
+/* Screenshot Upload Dropzone inside CheckoutModal */
+.screenshot-dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.95rem;
+  border-radius: 14px;
+  border: 1.5px dashed rgba(249, 115, 22, 0.55);
+  background: rgba(249, 115, 22, 0.06);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.screenshot-dropzone:hover {
+  background: rgba(249, 115, 22, 0.12);
+  border-color: var(--saffron-bright);
+}
+
+.dropzone-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.dropzone-header svg {
+  color: var(--saffron-bright);
+  flex-shrink: 0;
+}
+
+.hidden-file-input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.dropzone-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.79rem;
+  color: var(--text-secondary);
+}
+
+.proof-preview-wrap {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  max-height: 200px;
+  background: #000;
+}
+
+.proof-preview-wrap img {
+  width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+}
+
+/* Admin Approval Screenshot Card */
+.approval-proof-thumb {
+  margin-top: 0.65rem;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  text-decoration: none;
+  color: var(--saffron-bright);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.approval-proof-thumb img {
+  width: 180px;
+  max-height: 120px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+}
+
+.approval-proof-thumb span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* Mobile-first Modal & Touch Optimization */
+.lms-modal-card {
+  max-height: 92svh;
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  .courses-filter-panel {
+    padding: 0.72rem;
+    border-radius: 16px;
+  }
+
+  .type-filter-row {
+    gap: 0.4rem;
+  }
+
+  .type-filter-btn {
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.5rem 0.4rem;
+    font-size: 0.76rem;
+    min-height: 52px;
+  }
+
+  .lms-modal-backdrop {
+    padding: 0.55rem;
+    align-items: end;
+  }
+
+  .lms-modal-card {
+    max-height: 94svh;
+    padding: 1.1rem;
+    border-radius: 20px 20px 14px 14px;
+  }
+
+  .course-card-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .course-card-actions .btn {
+    min-height: 44px;
+  }
+
+  .checkout-form input,
+  .auth-form input,
+  .admin-form input,
+  .admin-form select,
+  .admin-form textarea {
+    font-size: 1rem;
+    min-height: 44px;
   }
 }

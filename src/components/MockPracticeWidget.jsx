@@ -7,6 +7,8 @@ const TABS = [
   { id: 'bank', label: 'BANK' },
   { id: 'railway', label: 'RAILWAY' },
   { id: 'defence', label: 'DEFENCE' },
+  { id: 'academic-hindi', label: 'HINDI MED.' },
+  { id: 'academic-english', label: 'ENG. MED.' },
 ];
 
 export default function MockPracticeWidget({ onBookDemo }) {
@@ -55,6 +57,12 @@ export default function MockPracticeWidget({ onBookDemo }) {
     setFinished(false);
   };
 
+  const getRegisterLabel = (tabId) => {
+    if (tabId === 'academic-hindi') return 'ACADEMIC (HINDI MEDIUM)';
+    if (tabId === 'academic-english') return 'ACADEMIC (ENGLISH MEDIUM)';
+    return tabId.toUpperCase();
+  };
+
   return (
     <div className="mock-widget">
       <div className="mock-header">
@@ -63,7 +71,7 @@ export default function MockPracticeWidget({ onBookDemo }) {
             <BookOpenCheck size={13} />
             Regular Test &amp; Practice Demo
           </span>
-          <h3>Test Your Competition Readiness Live</h3>
+          <h3>Test Your Competition &amp; Board Readiness Live</h3>
         </div>
         <div className="mock-tabs" role="tablist" aria-label="Mock Test Exam Category">
           {TABS.map((tab) => (
@@ -165,7 +173,7 @@ export default function MockPracticeWidget({ onBookDemo }) {
             <button
               type="button"
               className="btn btn-saffron"
-              onClick={() => onBookDemo(category.toUpperCase())}
+              onClick={() => onBookDemo(getRegisterLabel(category))}
             >
               Join Weekly Test Series
               <ArrowRight size={15} />

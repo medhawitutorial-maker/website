@@ -5,7 +5,7 @@ export const INSTITUTE_INFO = {
   location: 'बघवा (Baghwa)',
   hindiMotto: 'ज्ञान से सफलता तक',
   englishTagline: 'A STEP TOWARDS YOUR BRIGHT FUTURE',
-  bannerTitle: 'BEST FOR COMPETITION CLASSES',
+  bannerTitle: 'COMPETITION & ACADEMIC CLASSES',
   values: ['FOCUS', 'DISCIPLINE', 'SUCCESS'],
   mottoTriad: ['LEARN', 'UNDERSTAND', 'ACHIEVE'],
   phone: '9279914292',
@@ -14,15 +14,26 @@ export const INSTITUTE_INFO = {
     'https://wa.me/919279914292?text=Namaste%20CK%20Jha%20Sir%20%2F%20Medhavi%20Tutorial%2C%20I%20would%20like%20to%20enquire%20about%20admission%20and%20classes.',
 };
 
+export const COURSE_STREAM_CATEGORIES = [
+  'SSC',
+  'BANK',
+  'RAILWAY',
+  'DEFENCE',
+  'STATE EXAMS',
+  'ACADEMIC (HINDI MEDIUM)',
+  'ACADEMIC (ENGLISH MEDIUM)',
+  'OTHER EXAMS',
+];
+
 export const SUNDAY_TEST_SERIES = {
   hindiTitle: 'मेधावी ट्यूटोरियल',
   byLine: 'by CK JHA SIR',
   headline: 'निःशुल्क टेस्ट सीरीज',
-  englishSubtitle: 'Free Mega Weekly Competition Test Series',
+  englishSubtitle: 'Free Mega Weekly Competition & Academic Test Series',
   frequency: 'प्रत्येक रविवार (Every Sunday)',
   timing: 'सुबह 10:00 बजे से 12:00 बजे तक (10:00 AM – 12:00 PM)',
   venue: 'बघवा हाई स्कूल मैदान (Baghwa High School Ground)',
-  invitation: 'अतः सभी जनरल कम्पीटीशन की तैयारी करने वाले विद्यार्थी जरूर भाग लें।',
+  invitation: 'अतः सभी जनरल कम्पीटीशन एवं एकेडमिक की तैयारी करने वाले विद्यार्थी जरूर भाग लें।',
   highlights: [
     'अपनी तैयारी को परखें',
     'प्रदर्शन का मूल्यांकन करें',
@@ -35,7 +46,7 @@ export const TOP_PILLARS = [
   {
     id: 'quality',
     title: 'Quality Education',
-    subtitle: 'Structured basic-to-advanced curriculum aligned with latest exam patterns.',
+    subtitle: 'Structured basic-to-advanced curriculum for Competition & Academic Boards.',
     badge: '01',
   },
   {
@@ -58,8 +69,8 @@ export const CORE_FEATURES = [
     title: 'Digital Board Teaching',
     subtitle: 'FROM BASIC TO ADVANCED',
     description:
-      'Interactive smart-board visual classes that break down complex Quant, Reasoning, GS, and English concepts step-by-step from zero level to exam mastery.',
-    highlights: ['Visual Concept Animations', 'PDF Class Notes Export', 'Bilingual Hindi + English'],
+      'Interactive smart-board visual classes that break down Quant, Reasoning, GS, Science, and Board concepts step-by-step from zero level.',
+    highlights: ['Visual Concept Animations', 'PDF Class Notes Export', 'Hindi & English Medium'],
     accent: 'saffron',
   },
   {
@@ -67,7 +78,7 @@ export const CORE_FEATURES = [
     title: 'Doubt Clearing Session',
     subtitle: 'PERSONAL ATTENTION',
     description:
-      'Dedicated one-on-one doubt counters with CK Jha Sir after every topic so no student falls behind. Ask questions freely until every concept clicks.',
+      'Dedicated one-on-one doubt counters with CK Jha Sir after every topic so both Competition and Academic students move forward with confidence.',
     highlights: ['Daily Doubt Desk', '1-on-1 Mentor Guidance', 'Weak-Topic Revision'],
     accent: 'navy',
   },
@@ -76,8 +87,8 @@ export const CORE_FEATURES = [
     title: 'Regular Test & Practice',
     subtitle: 'FOR BETTER PERFORMANCE',
     description:
-      'Chapter-wise practice sheets, Free Sunday Mega Test Series at Baghwa High School Ground, and full-length OMR/CBT mock analysis.',
-    highlights: ['Free Sunday Test Series', 'Previous Year Paper Drills', 'Score & Rank Tracking'],
+      'Chapter-wise practice sheets, Free Sunday Mega Test Series at Baghwa High School Ground, and full-length OMR/Board mock analysis.',
+    highlights: ['Free Sunday Test Series', 'Board & PYQ Drills', 'Score & Rank Tracking'],
     accent: 'gold',
   },
 ];
@@ -144,6 +155,30 @@ export const EXAM_CATEGORIES = [
       'In-depth state-specific general studies, current affairs, and bilingual notes crafted for high-scoring performance in state-level recruitment.',
   },
   {
+    id: 'academic-hindi',
+    title: 'Academic (Hindi Medium)',
+    short: 'HINDI MEDIUM',
+    badge: 'Board Special',
+    exams: ['Class 6th to 10th (Bihar Board / State Board)', 'Class 11th & 12th (Science & Arts)', 'Matric & Inter Board Target Batch', 'Model Paper & Objective Mastery'],
+    subjects: ['गणित (Mathematics)', 'विज्ञान (Physics, Chemistry, Biology)', 'हिंदी एवं संस्कृत', 'सामाजिक विज्ञान एवं English'],
+    batchTime: 'Morning 7:30 AM • Afternoon 3:30 PM',
+    duration: 'Complete Academic Session + Weekly Test',
+    description:
+      'हिंदी माध्यम के विद्यार्थियों के लिए कक्षा 6 से 12 तक बोर्ड परीक्षा की संपूर्ण तैयारी — आसान भाषा में डिजिटल बोर्ड नोट्स, ऑब्जेक्टिव प्रैक्टिस और डाउट सेशन।',
+  },
+  {
+    id: 'academic-english',
+    title: 'Academic (English Medium)',
+    short: 'ENGLISH MEDIUM',
+    badge: 'CBSE / Board',
+    exams: ['Class 6th to 10th (CBSE / ICSE / BSEB)', 'Class 11th & 12th Foundation', 'NCERT & Exemplar Full Coverage', 'Board Sample Paper & Olympiad Prep'],
+    subjects: ['Mathematics (NCERT + Reference)', 'Science (Physics, Chemistry, Biology)', 'English Grammar & Literature', 'Social Science & Computer'],
+    batchTime: 'Morning 8:30 AM • Evening 4:30 PM',
+    duration: 'Complete Academic Session + Mock Boards',
+    description:
+      'Concept-first English Medium coaching for Class 6th to 12th CBSE & Board students with Digital Board clarity, handwritten notes, and weekly tests.',
+  },
+  {
     id: 'other',
     title: 'Other Competitive Exams',
     short: 'OTHER EXAMS',
@@ -153,7 +188,7 @@ export const EXAM_CATEGORIES = [
     batchTime: 'Flexible Morning & Evening Batches',
     duration: '3 – 6 Months Modular',
     description:
-      'Special subject-wise foundation batches for students starting early or strengthening specific weak subjects alongside college studies.',
+      'Special subject-wise foundation batches for students starting early or strengthening specific weak subjects alongside school or college studies.',
   },
 ];
 
@@ -241,6 +276,46 @@ export const QUIZ_QUESTIONS = {
       options: ['Mars', 'Mercury', 'Venus', 'Jupiter'],
       answer: 2,
       explanation: 'Venus is the brightest planet visible near dawn and dusk, earning both titles.',
+    },
+  ],
+  'academic-hindi': [
+    {
+      q: 'समतल दर्पण द्वारा बना प्रतिबिम्ब हमेशा कैसा होता है?',
+      options: ['वास्तविक और उल्टा', 'आभासी और सीधा', 'वास्तविक और सीधा', 'आभासी और उल्टा'],
+      answer: 1,
+      explanation: 'समतल दर्पण (Plane Mirror) हमेशा वस्तु के बराबर आकार का आभासी और सीधा प्रतिबिम्ब बनाता है।',
+    },
+    {
+      q: 'यदि द्विघात समीकरण x² - 5x + 6 = 0 हो, तो इसके शून्यक (roots) क्या होंगे?',
+      options: ['2, 3', '-2, -3', '1, 6', '2, -3'],
+      answer: 0,
+      explanation: 'x² - 5x + 6 = (x - 2)(x - 3) = 0 ⇒ x = 2 और 3।',
+    },
+    {
+      q: 'प्रकाश संश्लेषण (Photosynthesis) की क्रिया में पौधे कौन-सी गैस बाहर छोड़ते हैं?',
+      options: ['कार्बन डाइऑक्साइड', 'नाइट्रोजन', 'ऑक्सीजन', 'हाइड्रोजन'],
+      answer: 2,
+      explanation: 'पौधे सूर्य के प्रकाश में CO₂ और जल से भोजन बनाते हैं तथा ऑक्सीजन (O₂) मुक्त करते हैं।',
+    },
+  ],
+  'academic-english': [
+    {
+      q: 'Which gas is produced when a metal reacts with dilute hydrochloric acid?',
+      options: ['Oxygen', 'Nitrogen', 'Hydrogen', 'Carbon Dioxide'],
+      answer: 2,
+      explanation: 'Metals above hydrogen in the reactivity series displace H₂ gas from dilute acids (e.g., Zn + 2HCl → ZnCl₂ + H₂).',
+    },
+    {
+      q: 'What is the value of sin²30° + cos²30°?',
+      options: ['0', '1/2', '1', '√3/2'],
+      answer: 2,
+      explanation: 'By the fundamental trigonometric identity, sin²θ + cos²θ = 1 for every angle θ.',
+    },
+    {
+      q: 'Identify the powerhouse of the eukaryotic cell:',
+      options: ['Ribosome', 'Golgi Apparatus', 'Mitochondria', 'Lysosome'],
+      answer: 2,
+      explanation: 'Mitochondria generate cellular energy in the form of ATP through aerobic respiration.',
     },
   ],
 };

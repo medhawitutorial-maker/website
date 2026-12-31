@@ -16,6 +16,11 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + courseId));
     }
 
+    function isFreeCourse(courseId) {
+      let c = get(/databases/$(database)/documents/courses/$(courseId)).data;
+      return c.isFree == true || c.price == 0;
+    }
+
     // Student profiles
     match /users/{uid} {
       allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
@@ -44,14 +49,14 @@ service cloud.firestore {
       allow read: if resource.data.isPublished == true || isAdmin();
       allow write: if isAdmin();
 
-      // Public syllabus metadata (title, duration, order, isFree, youtubeUrl for free previews)
+      // Public syllabus metadata
       match /lessons/{lessonId} {
         allow read: if get(/databases/$(database)/documents/courses/$(courseId)).data.isPublished == true || isAdmin();
         allow write: if isAdmin();
 
-        // Locked paid video storage paths & notes (only enrolled students or admin)
+        // Locked paid video storage paths & notes (free courses, enrolled students, or admin)
         match /private/{docName} {
-          allow read: if isAdmin() || isEnrolled(courseId);
+          allow read: if isAdmin() || isFreeCourse(courseId) || isEnrolled(courseId);
           allow write: if isAdmin();
         }
       }

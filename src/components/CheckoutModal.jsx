@@ -11,6 +11,7 @@ import {
   Upload,
   CheckCircle2,
   MessageSquare,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { db, storage } from '../lib/firebase';
 import { formatRupees } from '../lib/mediaUtils';
@@ -25,9 +26,10 @@ export default function CheckoutModal({
 }) {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
-  const [utr, setUtr] = useState('');
+  const [studentName, setStudentName] = useState(user?.displayName || '');
   const [studentPhone, setStudentPhone] = useState('');
   const [proofFile, setProofFile] = useState(null);
+  const [proofPreview, setProofPreview] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [doneRequest, setDoneRequest] = useState(null);
@@ -36,6 +38,12 @@ export default function CheckoutModal({
   const payeeName = paymentSettings?.payeeName || 'CK Jha - Medhavi Tutorial';
   const customQrUrl = paymentSettings?.qrImageUrl || '';
   const price = Number(course?.price) || 0;
+
+  useEffect(() => {
+    if (user?.displayName && !studentName) {
+      setStudentName(user.displayName);
+    }
+  }, [user, studentName]);
 
   useEffect(() => {
     if (!course || customQrUrl) return;
@@ -51,6 +59,12 @@ export default function CheckoutModal({
       .catch(() => {});
   }, [course, upiId, payeeName, price, customQrUrl]);
 
+  useEffect(() => {
+    return () => {
+      if (proofPreview) URL.revokeObjectURL(proofPreview);
+    };
+  }, [proofPreview]);
+
   if (!course) return null;
 
   const copyUpi = () => {
@@ -59,37 +73,44 @@ export default function CheckoutModal({
     setTimeout(() => setCopied(false), 1800);
   };
 
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    if (proofPreview) URL.revokeObjectURL(proofPreview);
+    setProofFile(file);
+    setProofPreview(file ? URL.createObjectURL(file) : '');
+  };
+
   const handleSubmitProof = async (e) => {
     e.preventDefault();
     setError('');
-    if (!utr.trim() || utr.trim().length < 6) {
-      setError('Please enter your 12-digit UTR / UPI Transaction ID.');
+    if (!studentName.trim()) {
+      setError('Please write your full name.');
       return;
     }
     if (!studentPhone.trim() || studentPhone.replace(/\D/g, '').length < 10) {
-      setError('Please enter your 10-digit WhatsApp / mobile number.');
+      setError('Please enter your 10-digit mobile / WhatsApp number.');
+      return;
+    }
+    if (!proofFile) {
+      setError('Please upload your payment screenshot before submitting.');
       return;
     }
 
     setSubmitting(true);
     try {
-      let proofUrl = '';
-      if (proofFile && user) {
-        const cleanName = proofFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const proofRef = ref(storage, `payment-proofs/${user.uid}/${Date.now()}_${cleanName}`);
-        await uploadBytes(proofRef, proofFile);
-        proofUrl = await getDownloadURL(proofRef);
-      }
+      const cleanName = proofFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const proofRef = ref(storage, `payment-proofs/${user.uid}/${Date.now()}_${cleanName}`);
+      await uploadBytes(proofRef, proofFile);
+      const proofUrl = await getDownloadURL(proofRef);
 
       const payload = {
         uid: user.uid,
         studentEmail: user.email || '',
-        studentName: user.displayName || user.email?.split('@')[0] || 'Student',
+        studentName: studentName.trim(),
         studentPhone: studentPhone.replace(/\D/g, ''),
         courseId: course.id,
         courseTitle: course.title,
         amount: price,
-        utr: utr.trim(),
         proofUrl,
         status: 'pending',
         createdAt: serverTimestamp(),
@@ -99,7 +120,10 @@ export default function CheckoutModal({
       setDoneRequest({ id: docRef.id, ...payload });
       if (onSubmitted) onSubmitted(course.id);
     } catch (err) {
-      setError(err?.message || 'Failed to submit payment proof.');
+      setError(
+        err?.message ||
+          'Failed to upload payment screenshot. Please ensure Firebase Storage is enabled.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -107,11 +131,11 @@ export default function CheckoutModal({
 
   const whatsappConfirmUrl = doneRequest
     ? `https://wa.me/91${INSTITUTE_INFO.phone}?text=${encodeURIComponent(
-        `*Medhavi Tutorial — Course Payment Proof*\nCourse: ${course.title}\nAmount: ${formatRupees(
+        `*Medhavi Tutorial — Course Payment Submitted*\nCourse: ${course.title}\nAmount: ${formatRupees(
           price
         )}\nStudent Name: ${doneRequest.studentName}\nEmail: ${doneRequest.studentEmail}\nPhone: ${
           doneRequest.studentPhone
-        }\nUTR / Ref ID: ${doneRequest.utr}\nPlease approve my course access.`
+        }\nPayment screenshot uploaded on website. Please approve my course access.`
       )}`
     : '';
 
@@ -129,7 +153,10 @@ export default function CheckoutModal({
                 <QrCode size={13} /> Zero-Fee UPI Payment
               </span>
               <h3>Pay {formatRupees(price)} for {course.title}</h3>
-              <p>Scan QR or pay via PhonePe / GPay / Paytm, then enter your UTR ID below.</p>
+              <p>
+                Scan the QR or pay via PhonePe / GPay / Paytm, then upload your payment screenshot
+                with your name below.
+              </p>
             </div>
 
             <div className="checkout-upi-box">
@@ -163,16 +190,16 @@ export default function CheckoutModal({
             <form onSubmit={handleSubmitProof} className="checkout-form">
               <div className="form-row">
                 <label>
-                  UTR / Transaction ID *
+                  Student Full Name *
                   <input
                     type="text"
-                    placeholder="e.g., 436120981234"
-                    value={utr}
-                    onChange={(e) => setUtr(e.target.value)}
+                    placeholder="Write your full name"
+                    value={studentName}
+                    onChange={(e) => setStudentName(e.target.value)}
                   />
                 </label>
                 <label>
-                  Your WhatsApp Number *
+                  Mobile / WhatsApp Number *
                   <input
                     type="tel"
                     placeholder="10-digit mobile number"
@@ -182,15 +209,31 @@ export default function CheckoutModal({
                 </label>
               </div>
 
-              <label className="file-upload-label">
-                <span>
-                  <Upload size={14} /> Upload Payment Screenshot (Optional)
-                </span>
+              <label className="screenshot-dropzone">
+                <div className="dropzone-header">
+                  <Upload size={16} />
+                  <span>
+                    {proofFile
+                      ? `Selected: ${proofFile.name}`
+                      : 'Upload Payment Screenshot * (Tap to Choose)'}
+                  </span>
+                </div>
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                  onChange={handleFileChange}
+                  className="hidden-file-input"
                 />
+                {proofPreview ? (
+                  <div className="proof-preview-wrap">
+                    <img src={proofPreview} alt="Payment screenshot preview" />
+                  </div>
+                ) : (
+                  <div className="dropzone-hint">
+                    <ImageIcon size={20} />
+                    <span>JPG / PNG screenshot from PhonePe, GPay, Paytm or UPI app</span>
+                  </div>
+                )}
               </label>
 
               {error && <div className="form-error">{error}</div>}
@@ -201,7 +244,7 @@ export default function CheckoutModal({
                 disabled={submitting}
               >
                 <Send size={16} />
-                <span>{submitting ? 'Submitting Proof...' : 'Submit Payment for Approval'}</span>
+                <span>{submitting ? 'Uploading Screenshot...' : 'Submit Payment Screenshot'}</span>
               </button>
             </form>
           </>
@@ -210,11 +253,11 @@ export default function CheckoutModal({
             <div className="done-icon">
               <CheckCircle2 size={36} />
             </div>
-            <h3>Payment Proof Submitted!</h3>
+            <h3>Payment Screenshot Sent to Admin!</h3>
             <p>
-              Your UTR (<strong>{doneRequest.utr}</strong>) for <strong>{course.title}</strong> is
-              now in CK Jha Sir&apos;s approval queue. Once approved, all paid videos will unlock
-              automatically on your account.
+              Thank you, <strong>{doneRequest.studentName}</strong>! Your payment screenshot for{' '}
+              <strong>{course.title}</strong> has been sent to CK Jha Sir. Once approved, your paid
+              course videos will unlock automatically.
             </p>
             <div className="done-actions">
               <a

@@ -1,17 +1,29 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Lock,
   Unlock,
   Clock,
+  Play,
   PlayCircle,
   ShoppingBag,
   Sparkles,
   BookOpen,
+  Youtube,
+  X,
+  Filter,
 } from 'lucide-react';
-import { formatRupees } from '../lib/mediaUtils';
+import { COURSE_STREAM_CATEGORIES } from '../data/instituteData';
+import { formatRupees, getYouTubeEmbedUrl, getYouTubeThumbnail } from '../lib/mediaUtils';
+
+const TYPE_FILTERS = [
+  { id: 'all', label: 'All Courses' },
+  { id: 'free', label: 'Free Courses' },
+  { id: 'paid', label: 'Paid Courses' },
+];
 
 export default function CoursesSection({
   courses,
+  freeVideos,
   enrollmentsMap,
   pendingCourseIds,
   isAdmin,
@@ -19,60 +31,245 @@ export default function CoursesSection({
   onBuyCourse,
   onOpenAdmin,
 }) {
+  const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'free' | 'paid'
+  const [catFilter, setCatFilter] = useState('ALL');
+  const [activeFreeVideo, setActiveFreeVideo] = useState(null);
+
+  const unifiedItems = useMemo(() => {
+    const courseItems = (courses || []).map((c) => {
+      const priceNum = Number(c.price) || 0;
+      const isFreeCourse = Boolean(c.isFree) || priceNum === 0;
+      return {
+        kind: 'course',
+        id: `course_${c.id}`,
+        raw: c,
+        title: c.title || '',
+        description: c.description || '',
+        category: (c.category || 'SSC').toUpperCase(),
+        isFree: isFreeCourse,
+        price: priceNum,
+        mrp: Number(c.mrp) || 0,
+        thumbnailUrl: c.thumbnailUrl || '',
+        createdSec: c.createdAt?.seconds || 0,
+      };
+    });
+
+    const ytItems = (freeVideos || []).map((v) => ({
+      kind: 'youtube',
+      id: `yt_${v.id}`,
+      raw: v,
+      title: v.title || '',
+      description: v.description || '',
+      category: (v.category || v.subject || 'FREE DEMO').toUpperCase(),
+      subjectLabel: v.subject || v.category || 'Free Lecture',
+      youtubeUrl: v.youtubeUrl || '',
+      isFree: true,
+      price: 0,
+      mrp: 0,
+      thumbnailUrl: getYouTubeThumbnail(v.youtubeUrl) || '',
+      createdSec: v.createdAt?.seconds || 0,
+    }));
+
+    return [...courseItems, ...ytItems].sort((a, b) => b.createdSec - a.createdSec);
+  }, [courses, freeVideos]);
+
+  const filteredItems = useMemo(() => {
+    return unifiedItems.filter((item) => {
+      if (typeFilter === 'free' && !item.isFree) return false;
+      if (typeFilter === 'paid' && item.isFree) return false;
+      if (catFilter !== 'ALL') {
+        const itemCat = item.category;
+        if (itemCat !== catFilter && !itemCat.includes(catFilter)) return false;
+      }
+      return true;
+    });
+  }, [unifiedItems, typeFilter, catFilter]);
+
+  const freeCount = unifiedItems.filter((i) => i.isFree).length;
+  const paidCount = unifiedItems.filter((i) => !i.isFree).length;
+
   return (
-    <section id="paid-courses" className="section">
+    <section id="courses-hub" className="section">
       <div className="container">
         <div className="section-head center">
           <span className="section-tag gold">
             <ShoppingBag size={13} />
-            Online Recorded Batches
+            Courses &amp; Video Library
           </span>
-          <h2>Complete Video Courses with Price Tag</h2>
+          <h2>Free &amp; Paid Courses for Competition &amp; Academic</h2>
           <p>
-            Unlock full chapter-by-chapter recorded lectures &amp; PDF notes. Pay easily via UPI /
-            QR with instant admin approval by CK Jha Sir.
+            Filter between <strong>Free Courses</strong> (YouTube &amp; Demo Classes) and{' '}
+            <strong>Paid Courses</strong> across SSC, Bank, Railway, Defence, State Exams, and
+            Academic Hindi &amp; English Medium.
           </p>
         </div>
 
-        {courses.length === 0 ? (
+        {/* Filter Bar: Free/Paid + Stream Categories */}
+        <div className="courses-filter-panel">
+          <div className="type-filter-row" role="tablist" aria-label="Course Price Filter">
+            {TYPE_FILTERS.map((f) => {
+              const count =
+                f.id === 'all' ? unifiedItems.length : f.id === 'free' ? freeCount : paidCount;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={typeFilter === f.id}
+                  className={`type-filter-btn ${typeFilter === f.id ? 'active' : ''}`}
+                  onClick={() => setTypeFilter(f.id)}
+                >
+                  <span>{f.label}</span>
+                  <span className="filter-count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="cat-filter-scroll" role="group" aria-label="Stream Filter">
+            <span className="cat-filter-icon">
+              <Filter size={13} />
+            </span>
+            <button
+              type="button"
+              className={`cat-chip ${catFilter === 'ALL' ? 'active' : ''}`}
+              onClick={() => setCatFilter('ALL')}
+            >
+              All Streams
+            </button>
+            {COURSE_STREAM_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`cat-chip ${catFilter === cat ? 'active' : ''}`}
+                onClick={() => setCatFilter(cat)}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Course Cards Grid */}
+        {filteredItems.length === 0 ? (
           <div className="empty-lms-card">
             <BookOpen size={34} />
-            <h4>New Paid Video Batches Launching Here</h4>
+            <h4>
+              {unifiedItems.length === 0
+                ? 'Courses & Demo Classes Launching Soon'
+                : 'No Courses Match This Filter'}
+            </h4>
             <p>
-              CK Jha Sir can create courses with ₹ price tags and upload recorded videos from the
-              Admin Dashboard.
+              {unifiedItems.length === 0
+                ? 'CK Jha Sir can publish Free YouTube courses and Paid recorded courses for Competition & Academic Hindi/English Medium from the Admin Panel.'
+                : 'Try switching back to "All Courses" or "All Streams" to browse available batches.'}
             </p>
-            {isAdmin && (
-              <button type="button" className="btn btn-saffron btn-sm" onClick={onOpenAdmin}>
-                <Sparkles size={15} />
-                Create First Course
+            {unifiedItems.length > 0 ? (
+              <button
+                type="button"
+                className="btn btn-dark-outline btn-sm"
+                onClick={() => {
+                  setTypeFilter('all');
+                  setCatFilter('ALL');
+                }}
+              >
+                Reset Filters
               </button>
+            ) : (
+              isAdmin && (
+                <button type="button" className="btn btn-saffron btn-sm" onClick={onOpenAdmin}>
+                  <Sparkles size={15} />
+                  Add Course / Video
+                </button>
+              )
             )}
           </div>
         ) : (
           <div className="paid-courses-grid">
-            {courses.map((course) => {
-              const isEnrolled = isAdmin || Boolean(enrollmentsMap[course.id]);
+            {filteredItems.map((item) => {
+              if (item.kind === 'youtube') {
+                return (
+                  <article key={item.id} className="paid-course-card is-free-card">
+                    <button
+                      type="button"
+                      className="video-thumb-btn"
+                      onClick={() => setActiveFreeVideo(item.raw)}
+                      aria-label={`Watch ${item.title}`}
+                    >
+                      {item.thumbnailUrl ? (
+                        <img src={item.thumbnailUrl} alt={item.title} loading="lazy" />
+                      ) : (
+                        <div className="thumb-fallback">
+                          <Youtube size={36} />
+                        </div>
+                      )}
+                      <div className="thumb-play-overlay">
+                        <span className="play-circle">
+                          <Play size={22} fill="currentColor" />
+                        </span>
+                      </div>
+                      <span className="free-badge-pill">FREE</span>
+                      <span className="course-cat-pill right">{item.subjectLabel}</span>
+                    </button>
+
+                    <div className="course-card-body">
+                      <h3>{item.title}</h3>
+                      {item.description && <p>{item.description}</p>}
+
+                      <div className="course-price-row">
+                        <div className="price-stack">
+                          <span className="price-now">FREE</span>
+                        </div>
+                        <span className="access-status-pill unlocked">
+                          <Youtube size={13} />
+                          YouTube Class
+                        </span>
+                      </div>
+
+                      <div className="course-card-actions">
+                        <button
+                          type="button"
+                          className="btn btn-saffron btn-sm"
+                          onClick={() => setActiveFreeVideo(item.raw)}
+                        >
+                          <PlayCircle size={15} />
+                          Watch Free Now
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              }
+
+              const course = item.raw;
+              const isEnrolled = item.isFree || isAdmin || Boolean(enrollmentsMap[course.id]);
               const isPending = !isEnrolled && pendingCourseIds.has(course.id);
-              const price = Number(course.price) || 0;
-              const mrp = Number(course.mrp) || 0;
               const discountPct =
-                mrp > price && price > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
+                item.mrp > item.price && item.price > 0
+                  ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
+                  : 0;
 
               return (
-                <article key={course.id} className="paid-course-card">
+                <article
+                  key={item.id}
+                  className={`paid-course-card ${item.isFree ? 'is-free-card' : ''}`}
+                >
                   <div className="course-thumb-wrap" onClick={() => onOpenCourse(course)}>
-                    {course.thumbnailUrl ? (
-                      <img src={course.thumbnailUrl} alt={course.title} loading="lazy" />
+                    {item.thumbnailUrl ? (
+                      <img src={item.thumbnailUrl} alt={course.title} loading="lazy" />
                     ) : (
                       <div className="course-thumb-placeholder">
                         <PlayCircle size={40} />
-                        <span>{course.category || 'COMPETITION BATCH'}</span>
+                        <span>{item.category}</span>
                       </div>
                     )}
-                    <span className="course-cat-pill">{course.category || 'SSC / BANK'}</span>
-                    {discountPct > 0 && (
-                      <span className="course-discount-pill">{discountPct}% OFF</span>
+                    <span className="course-cat-pill">{item.category}</span>
+                    {item.isFree ? (
+                      <span className="free-badge-pill right-top">FREE COURSE</span>
+                    ) : (
+                      discountPct > 0 && (
+                        <span className="course-discount-pill">{discountPct}% OFF</span>
+                      )
                     )}
                   </div>
 
@@ -82,11 +279,24 @@ export default function CoursesSection({
 
                     <div className="course-price-row">
                       <div className="price-stack">
-                        <span className="price-now">{formatRupees(price)}</span>
-                        {mrp > price && <span className="price-mrp">{formatRupees(mrp)}</span>}
+                        <span className="price-now">
+                          {item.isFree ? 'FREE' : formatRupees(item.price)}
+                        </span>
+                        {!item.isFree && item.mrp > item.price && (
+                          <span className="price-mrp">{formatRupees(item.mrp)}</span>
+                        )}
                       </div>
-                      <span className={`access-status-pill ${isEnrolled ? 'unlocked' : isPending ? 'pending' : 'locked'}`}>
-                        {isEnrolled ? (
+                      <span
+                        className={`access-status-pill ${
+                          isEnrolled ? 'unlocked' : isPending ? 'pending' : 'locked'
+                        }`}
+                      >
+                        {item.isFree ? (
+                          <>
+                            <Unlock size={13} />
+                            Free Access
+                          </>
+                        ) : isEnrolled ? (
                           <>
                             <Unlock size={13} />
                             Unlocked
@@ -108,11 +318,11 @@ export default function CoursesSection({
                     <div className="course-card-actions">
                       <button
                         type="button"
-                        className="btn btn-dark-outline btn-sm"
+                        className={`btn ${isEnrolled ? 'btn-saffron' : 'btn-dark-outline'} btn-sm`}
                         onClick={() => onOpenCourse(course)}
                       >
                         <PlayCircle size={15} />
-                        {isEnrolled ? 'Watch Lessons' : 'View Syllabus'}
+                        {isEnrolled ? 'Watch Course' : 'View Syllabus'}
                       </button>
 
                       {!isEnrolled && !isPending && (
@@ -121,7 +331,7 @@ export default function CoursesSection({
                           className="btn btn-saffron btn-sm"
                           onClick={() => onBuyCourse(course)}
                         >
-                          Buy {formatRupees(price)}
+                          Buy {formatRupees(item.price)}
                         </button>
                       )}
                     </div>
@@ -132,6 +342,39 @@ export default function CoursesSection({
           </div>
         )}
       </div>
+
+      {/* Embedded YouTube Player Modal for Standalone Free Videos */}
+      {activeFreeVideo && (
+        <div
+          className="lms-modal-backdrop"
+          onClick={() => setActiveFreeVideo(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="lms-modal-card video-player-modal" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="lms-modal-close"
+              onClick={() => setActiveFreeVideo(null)}
+              aria-label="Close video"
+            >
+              <X size={19} />
+            </button>
+            <div className="yt-modal-header">
+              <span className="free-badge-pill inline">FREE YOUTUBE LECTURE</span>
+              <h3>{activeFreeVideo.title}</h3>
+            </div>
+            <div className="responsive-embed-wrap">
+              <iframe
+                src={getYouTubeEmbedUrl(activeFreeVideo.youtubeUrl)}
+                title={activeFreeVideo.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -34,6 +34,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { db, storage } from '../lib/firebase';
+import { COURSE_STREAM_CATEGORIES } from '../data/instituteData';
 import { extractYouTubeId, formatRupees } from '../lib/mediaUtils';
 
 export default function AdminPanel({
@@ -51,6 +52,7 @@ export default function AdminPanel({
   // Course creation state
   const [courseTitle, setCourseTitle] = useState('');
   const [courseCategory, setCourseCategory] = useState('SSC');
+  const [courseType, setCourseType] = useState('paid'); // 'paid' | 'free'
   const [coursePrice, setCoursePrice] = useState('499');
   const [courseMrp, setCourseMrp] = useState('999');
   const [courseDesc, setCourseDesc] = useState('');
@@ -71,7 +73,8 @@ export default function AdminPanel({
 
   // Free YouTube video state
   const [ytTitle, setYtTitle] = useState('');
-  const [ytSubject, setYtSubject] = useState('SSC Maths');
+  const [ytCategory, setYtCategory] = useState('SSC');
+  const [ytSubject, setYtSubject] = useState('Maths / Reasoning');
   const [ytUrl, setYtUrl] = useState('');
   const [ytDesc, setYtDesc] = useState('');
   const [savingYt, setSavingYt] = useState(false);
@@ -88,7 +91,8 @@ export default function AdminPanel({
     paymentSettings?.payeeName || 'CK Jha - Medhavi Tutorial'
   );
   const [upiNote, setUpiNote] = useState(
-    paymentSettings?.instructions || 'Pay via PhonePe / GPay / Paytm and submit your 12-digit UTR.'
+    paymentSettings?.instructions ||
+      'Pay via PhonePe / GPay / Paytm and upload your payment screenshot with your name.'
   );
   const [qrFile, setQrFile] = useState(null);
   const [savingUpi, setSavingUpi] = useState(false);
@@ -171,11 +175,13 @@ export default function AdminPanel({
         await uploadBytes(tRef, thumbFile);
         thumbnailUrl = await getDownloadURL(tRef);
       }
+      const isFreeCourse = courseType === 'free';
       const created = await addDoc(collection(db, 'courses'), {
         title: courseTitle.trim(),
         category: courseCategory,
-        price: Number(coursePrice) || 0,
-        mrp: Number(courseMrp) || 0,
+        isFree: isFreeCourse,
+        price: isFreeCourse ? 0 : Number(coursePrice) || 0,
+        mrp: isFreeCourse ? 0 : Number(courseMrp) || 0,
         description: courseDesc.trim(),
         thumbnailUrl,
         isPublished: true,
@@ -219,6 +225,9 @@ export default function AdminPanel({
       return;
     }
 
+    const selectedCourseObj = courses.find((c) => c.id === selectedCourseId);
+    const lessonIsFree = lessonMode === 'youtube' || Boolean(selectedCourseObj?.isFree) || Number(selectedCourseObj?.price) === 0;
+
     if (lessonMode === 'youtube') {
       if (!extractYouTubeId(lessonYoutubeUrl)) {
         setErrorMsg('Enter a valid YouTube video URL.');
@@ -239,7 +248,7 @@ export default function AdminPanel({
         setLessonDuration('');
         setLessonYoutubeUrl('');
         await loadLessonsForCourse(selectedCourseId);
-        notify('Free YouTube preview lesson added!');
+        notify('Free YouTube lesson added!');
       } catch (err) {
         setErrorMsg(err?.message || 'Failed to add YouTube lesson.');
       } finally {
@@ -248,7 +257,7 @@ export default function AdminPanel({
       return;
     }
 
-    // Paid video upload to Firebase Storage
+    // Video upload to Firebase Storage
     if (!lessonVideoFile) {
       setErrorMsg('Select a video file (.mp4 / .mov / .webm) to upload.');
       return;
@@ -285,7 +294,7 @@ export default function AdminPanel({
         title: lessonTitle.trim(),
         duration: lessonDuration.trim(),
         order: lessons.length + 1,
-        isFree: false,
+        isFree: lessonIsFree,
         videoType: 'storage',
         createdAt: serverTimestamp(),
       });
@@ -334,7 +343,8 @@ export default function AdminPanel({
     try {
       await addDoc(collection(db, 'freeVideos'), {
         title: ytTitle.trim(),
-        subject: ytSubject.trim() || 'Competition Class',
+        category: ytCategory,
+        subject: ytSubject.trim() || ytCategory,
         youtubeUrl: ytUrl.trim(),
         description: ytDesc.trim(),
         createdAt: serverTimestamp(),
@@ -368,9 +378,10 @@ export default function AdminPanel({
         uid: reqItem.uid,
         courseId: reqItem.courseId,
         courseTitle: reqItem.courseTitle,
+        studentName: reqItem.studentName || '',
         studentEmail: reqItem.studentEmail || '',
         studentPhone: reqItem.studentPhone || '',
-        utr: reqItem.utr || '',
+        proofUrl: reqItem.proofUrl || '',
         approvedAt: serverTimestamp(),
       });
       await updateDoc(doc(db, 'paymentRequests', reqItem.id), {
@@ -496,7 +507,7 @@ export default function AdminPanel({
               className={`mock-tab ${tab === 'courses' ? 'active' : ''}`}
               onClick={() => setTab('courses')}
             >
-              <BookOpen size={14} /> Paid Courses
+              <BookOpen size={14} /> Courses &amp; Lessons
             </button>
             <button
               type="button"
@@ -543,48 +554,61 @@ export default function AdminPanel({
 
                 <div className="form-row">
                   <label>
-                    Exam Category
+                    Stream / Category
                     <select
                       value={courseCategory}
                       onChange={(e) => setCourseCategory(e.target.value)}
                     >
-                      <option value="SSC">SSC</option>
-                      <option value="BANK">BANK</option>
-                      <option value="RAILWAY">RAILWAY</option>
-                      <option value="DEFENCE">DEFENCE</option>
-                      <option value="STATE EXAMS">STATE EXAMS</option>
+                      {COURSE_STREAM_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <label>
-                    Selling Price (₹) *
-                    <input
-                      type="number"
-                      min="0"
-                      value={coursePrice}
-                      onChange={(e) => setCoursePrice(e.target.value)}
-                    />
+                    Course Type
+                    <select
+                      value={courseType}
+                      onChange={(e) => setCourseType(e.target.value)}
+                    >
+                      <option value="paid">Paid Course (₹ Price)</option>
+                      <option value="free">Free Course (₹0)</option>
+                    </select>
                   </label>
                 </div>
 
-                <div className="form-row">
-                  <label>
-                    Original MRP (₹)
-                    <input
-                      type="number"
-                      min="0"
-                      value={courseMrp}
-                      onChange={(e) => setCourseMrp(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Course Thumbnail (Optional)
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
-                    />
-                  </label>
-                </div>
+                {courseType === 'paid' && (
+                  <div className="form-row">
+                    <label>
+                      Selling Price (₹) *
+                      <input
+                        type="number"
+                        min="1"
+                        value={coursePrice}
+                        onChange={(e) => setCoursePrice(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Original MRP (₹)
+                      <input
+                        type="number"
+                        min="0"
+                        value={courseMrp}
+                        onChange={(e) => setCourseMrp(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                )}
+
+                <label>
+                  Course Thumbnail (Optional)
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
+                  />
+                </label>
 
                 <label>
                   Description
@@ -614,7 +638,10 @@ export default function AdminPanel({
                       onClick={() => setSelectedCourseId(c.id)}
                     >
                       <strong>{c.title}</strong>
-                      <span>{c.category} • {formatRupees(c.price)}</span>
+                      <span>
+                        {c.category} •{' '}
+                        {c.isFree || Number(c.price) === 0 ? 'FREE' : formatRupees(c.price)}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -767,15 +794,30 @@ export default function AdminPanel({
                     onChange={(e) => setYtTitle(e.target.value)}
                   />
                 </label>
-                <label>
-                  Subject / Exam Tag
-                  <input
-                    type="text"
-                    placeholder="e.g., SSC Maths / Railway GK"
-                    value={ytSubject}
-                    onChange={(e) => setYtSubject(e.target.value)}
-                  />
-                </label>
+                <div className="form-row">
+                  <label>
+                    Stream / Category
+                    <select
+                      value={ytCategory}
+                      onChange={(e) => setYtCategory(e.target.value)}
+                    >
+                      {COURSE_STREAM_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Subject / Class Label
+                    <input
+                      type="text"
+                      placeholder="e.g., Class 10 Maths / SSC GK"
+                      value={ytSubject}
+                      onChange={(e) => setYtSubject(e.target.value)}
+                    />
+                  </label>
+                </div>
                 <label>
                   YouTube Link *
                   <input
@@ -873,19 +915,23 @@ export default function AdminPanel({
                           <span className={`req-status ${r.status}`}>{r.status}</span>
                         </div>
                         <div className="approval-meta">
-                          <span>Student: {r.studentName} ({r.studentEmail})</span>
-                          <span>Phone: {r.studentPhone}</span>
+                          <span>Name: <strong>{r.studentName}</strong></span>
+                          <span>Email: {r.studentEmail}</span>
+                          <span>Phone: <strong>{r.studentPhone}</strong></span>
                           <span>Amount: <strong>{formatRupees(r.amount)}</strong></span>
-                          <span>UTR: <code>{r.utr}</code></span>
+                          {r.utr && <span>Ref: <code>{r.utr}</code></span>}
                         </div>
                         {r.proofUrl && (
                           <a
                             href={r.proofUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="proof-link"
+                            className="approval-proof-thumb"
                           >
-                            <ExternalLink size={13} /> View Payment Screenshot
+                            <img src={r.proofUrl} alt={`Payment proof by ${r.studentName}`} />
+                            <span>
+                              <ExternalLink size={13} /> Open Full Screenshot
+                            </span>
                           </a>
                         )}
                       </div>
