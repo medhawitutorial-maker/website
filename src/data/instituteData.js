@@ -15,13 +15,13 @@ export const INSTITUTE_INFO = {
 };
 
 export const COURSE_STREAM_CATEGORIES = [
+  'ACADEMIC (HINDI MEDIUM)',
+  'ACADEMIC (ENGLISH MEDIUM)',
   'SSC',
   'BANK',
   'RAILWAY',
   'DEFENCE',
   'STATE EXAMS',
-  'ACADEMIC (HINDI MEDIUM)',
-  'ACADEMIC (ENGLISH MEDIUM)',
   'OTHER EXAMS',
 ];
 
@@ -95,6 +95,30 @@ export const CORE_FEATURES = [
 
 export const EXAM_CATEGORIES = [
   {
+    id: 'academic-hindi',
+    title: 'Academic (Hindi Medium)',
+    short: 'HINDI MEDIUM',
+    badge: 'Board Special',
+    exams: ['Class 6th to 10th (Bihar Board / State Board)', 'Class 11th & 12th (Science & Arts)', 'Matric & Inter Board Target Batch', 'Model Paper & Objective Mastery'],
+    subjects: ['गणित (Mathematics)', 'विज्ञान (Physics, Chemistry, Biology)', 'हिंदी एवं संस्कृत', 'सामाजिक विज्ञान एवं English'],
+    batchTime: 'Morning 7:30 AM • Afternoon 3:30 PM',
+    duration: 'Complete Academic Session + Weekly Test',
+    description:
+      'हिंदी माध्यम के विद्यार्थियों के लिए कक्षा 6 से 12 तक बोर्ड परीक्षा की संपूर्ण तैयारी — आसान भाषा में डिजिटल बोर्ड नोट्स, ऑब्जेक्टिव प्रैक्टिस और डाउट सेशन।',
+  },
+  {
+    id: 'academic-english',
+    title: 'Academic (English Medium)',
+    short: 'ENGLISH MEDIUM',
+    badge: 'CBSE / Board',
+    exams: ['Class 6th to 10th (CBSE / ICSE / BSEB)', 'Class 11th & 12th Foundation', 'NCERT & Exemplar Full Coverage', 'Board Sample Paper & Olympiad Prep'],
+    subjects: ['Mathematics (NCERT + Reference)', 'Science (Physics, Chemistry, Biology)', 'English Grammar & Literature', 'Social Science & Computer'],
+    batchTime: 'Morning 8:30 AM • Evening 4:30 PM',
+    duration: 'Complete Academic Session + Mock Boards',
+    description:
+      'Concept-first English Medium coaching for Class 6th to 12th CBSE & Board students with Digital Board clarity, handwritten notes, and weekly tests.',
+  },
+  {
     id: 'ssc',
     title: 'SSC Exams',
     short: 'SSC',
@@ -153,30 +177,6 @@ export const EXAM_CATEGORIES = [
     duration: '6 – 9 Months Foundation',
     description:
       'In-depth state-specific general studies, current affairs, and bilingual notes crafted for high-scoring performance in state-level recruitment.',
-  },
-  {
-    id: 'academic-hindi',
-    title: 'Academic (Hindi Medium)',
-    short: 'HINDI MEDIUM',
-    badge: 'Board Special',
-    exams: ['Class 6th to 10th (Bihar Board / State Board)', 'Class 11th & 12th (Science & Arts)', 'Matric & Inter Board Target Batch', 'Model Paper & Objective Mastery'],
-    subjects: ['गणित (Mathematics)', 'विज्ञान (Physics, Chemistry, Biology)', 'हिंदी एवं संस्कृत', 'सामाजिक विज्ञान एवं English'],
-    batchTime: 'Morning 7:30 AM • Afternoon 3:30 PM',
-    duration: 'Complete Academic Session + Weekly Test',
-    description:
-      'हिंदी माध्यम के विद्यार्थियों के लिए कक्षा 6 से 12 तक बोर्ड परीक्षा की संपूर्ण तैयारी — आसान भाषा में डिजिटल बोर्ड नोट्स, ऑब्जेक्टिव प्रैक्टिस और डाउट सेशन।',
-  },
-  {
-    id: 'academic-english',
-    title: 'Academic (English Medium)',
-    short: 'ENGLISH MEDIUM',
-    badge: 'CBSE / Board',
-    exams: ['Class 6th to 10th (CBSE / ICSE / BSEB)', 'Class 11th & 12th Foundation', 'NCERT & Exemplar Full Coverage', 'Board Sample Paper & Olympiad Prep'],
-    subjects: ['Mathematics (NCERT + Reference)', 'Science (Physics, Chemistry, Biology)', 'English Grammar & Literature', 'Social Science & Computer'],
-    batchTime: 'Morning 8:30 AM • Evening 4:30 PM',
-    duration: 'Complete Academic Session + Mock Boards',
-    description:
-      'Concept-first English Medium coaching for Class 6th to 12th CBSE & Board students with Digital Board clarity, handwritten notes, and weekly tests.',
   },
   {
     id: 'other',

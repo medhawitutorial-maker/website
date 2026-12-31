@@ -3,16 +3,16 @@ import { CheckCircle2, XCircle, RotateCcw, Award, ArrowRight, BookOpenCheck } fr
 import { QUIZ_QUESTIONS } from '../data/instituteData';
 
 const TABS = [
+  { id: 'academic-hindi', label: 'HINDI MED.' },
+  { id: 'academic-english', label: 'ENG. MED.' },
   { id: 'ssc', label: 'SSC' },
   { id: 'bank', label: 'BANK' },
   { id: 'railway', label: 'RAILWAY' },
   { id: 'defence', label: 'DEFENCE' },
-  { id: 'academic-hindi', label: 'HINDI MED.' },
-  { id: 'academic-english', label: 'ENG. MED.' },
 ];
 
 export default function MockPracticeWidget({ onBookDemo }) {
-  const [category, setCategory] = useState('ssc');
+  const [category, setCategory] = useState('academic-hindi');
   const [qIndex, setQIndex] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState(null);
   const [score, setScore] = useState(0);

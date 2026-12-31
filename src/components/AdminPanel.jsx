@@ -51,7 +51,7 @@ export default function AdminPanel({
 
   // Course creation state
   const [courseTitle, setCourseTitle] = useState('');
-  const [courseCategory, setCourseCategory] = useState('SSC');
+  const [courseCategory, setCourseCategory] = useState('ACADEMIC (HINDI MEDIUM)');
   const [courseType, setCourseType] = useState('paid'); // 'paid' | 'free'
   const [coursePrice, setCoursePrice] = useState('499');
   const [courseMrp, setCourseMrp] = useState('999');
@@ -73,7 +73,7 @@ export default function AdminPanel({
 
   // Free YouTube video state
   const [ytTitle, setYtTitle] = useState('');
-  const [ytCategory, setYtCategory] = useState('SSC');
+  const [ytCategory, setYtCategory] = useState('ACADEMIC (HINDI MEDIUM)');
   const [ytSubject, setYtSubject] = useState('Maths / Reasoning');
   const [ytUrl, setYtUrl] = useState('');
   const [ytDesc, setYtDesc] = useState('');

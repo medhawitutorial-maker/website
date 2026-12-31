@@ -87,7 +87,7 @@ export default function App() {
   const [isMobileView, setIsMobileView] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)').matches : false
   );
-  const [activeExamId, setActiveExamId] = useState('ssc');
+  const [activeExamId, setActiveExamId] = useState('academic-hindi');
   const [boardStep, setBoardStep] = useState(0);
   const [modalImage, setModalImage] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -111,7 +111,7 @@ export default function App() {
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
-    exam: 'SSC',
+    exam: 'ACADEMIC (HINDI MEDIUM)',
     mode: 'Free Demo Class',
     message: '',
   });
@@ -1046,17 +1046,17 @@ export default function App() {
                       value={formData.exam}
                       onChange={(e) => setFormData({ ...formData, exam: e.target.value })}
                     >
-                      <option value="SSC">SSC (CGL / CHSL / MTS / GD)</option>
-                      <option value="BANK">BANK (IBPS / SBI / RRB)</option>
-                      <option value="RAILWAY">RAILWAY (NTPC / Group D / ALP)</option>
-                      <option value="DEFENCE">DEFENCE (NDA / CDS / Agniveer)</option>
-                      <option value="STATE EXAMS">STATE EXAMS (BSSC / Police / SI)</option>
                       <option value="ACADEMIC (HINDI MEDIUM)">
                         ACADEMIC (HINDI MEDIUM • Class 6–12)
                       </option>
                       <option value="ACADEMIC (ENGLISH MEDIUM)">
                         ACADEMIC (ENGLISH MEDIUM • CBSE/Board)
                       </option>
+                      <option value="SSC">SSC (CGL / CHSL / MTS / GD)</option>
+                      <option value="BANK">BANK (IBPS / SBI / RRB)</option>
+                      <option value="RAILWAY">RAILWAY (NTPC / Group D / ALP)</option>
+                      <option value="DEFENCE">DEFENCE (NDA / CDS / Agniveer)</option>
+                      <option value="STATE EXAMS">STATE EXAMS (BSSC / Police / SI)</option>
                       <option value="OTHER EXAMS">OTHER COMPETITIVE EXAMS</option>
                     </select>
                   </label>
