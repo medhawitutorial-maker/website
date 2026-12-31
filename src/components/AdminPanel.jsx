@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Timestamp,
   addDoc,
   collection,
   deleteDoc,
@@ -32,10 +33,20 @@ import {
   Video,
   Unlock,
   ExternalLink,
+  CalendarClock,
+  Pencil,
 } from 'lucide-react';
 import { db, storage } from '../lib/firebase';
 import { COURSE_STREAM_CATEGORIES } from '../data/instituteData';
-import { extractYouTubeId, formatRupees } from '../lib/mediaUtils';
+import {
+  VALIDITY_PRESETS,
+  computeExpiryDate,
+  extractYouTubeId,
+  formatRupees,
+  formatShortDate,
+  formatValidityLabel,
+  getEnrollmentStatus,
+} from '../lib/mediaUtils';
 
 export default function AdminPanel({
   isOpen,
@@ -55,12 +66,22 @@ export default function AdminPanel({
   const [courseType, setCourseType] = useState('paid'); // 'paid' | 'free'
   const [coursePrice, setCoursePrice] = useState('499');
   const [courseMrp, setCourseMrp] = useState('999');
+  const [validityPreset, setValidityPreset] = useState('180');
+  const [customValidityDays, setCustomValidityDays] = useState('120');
   const [courseDesc, setCourseDesc] = useState('');
   const [thumbFile, setThumbFile] = useState(null);
   const [creatingCourse, setCreatingCourse] = useState(false);
 
-  // Selected course lesson manager
+  // Edit selected course state
   const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [editingCourse, setEditingCourse] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editPrice, setEditPrice] = useState('0');
+  const [editMrp, setEditMrp] = useState('0');
+  const [editValidityDays, setEditValidityDays] = useState('180');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Lessons manager
   const [lessons, setLessons] = useState([]);
   const [lessonTitle, setLessonTitle] = useState('');
   const [lessonDuration, setLessonDuration] = useState('');
@@ -74,13 +95,14 @@ export default function AdminPanel({
   // Free YouTube video state
   const [ytTitle, setYtTitle] = useState('');
   const [ytCategory, setYtCategory] = useState('ACADEMIC (HINDI MEDIUM)');
-  const [ytSubject, setYtSubject] = useState('Maths / Reasoning');
+  const [ytSubject, setYtSubject] = useState('Maths / Science');
   const [ytUrl, setYtUrl] = useState('');
   const [ytDesc, setYtDesc] = useState('');
   const [savingYt, setSavingYt] = useState(false);
 
-  // Approvals & Manual Unlock state
+  // Approvals, Enrolled Students & Manual Unlock state
   const [requests, setRequests] = useState([]);
+  const [enrollments, setEnrollments] = useState([]);
   const [loadingReqs, setLoadingReqs] = useState(false);
   const [manualEmail, setManualEmail] = useState('');
   const [manualCourseId, setManualCourseId] = useState('');
@@ -101,6 +123,16 @@ export default function AdminPanel({
     if (!selectedCourseId && courses.length > 0) {
       setSelectedCourseId(courses[0].id);
       setManualCourseId(courses[0].id);
+    }
+  }, [courses, selectedCourseId]);
+
+  useEffect(() => {
+    const selected = courses.find((c) => c.id === selectedCourseId);
+    if (selected) {
+      setEditTitle(selected.title || '');
+      setEditPrice(String(selected.price ?? 0));
+      setEditMrp(String(selected.mrp ?? 0));
+      setEditValidityDays(String(selected.validityDays ?? 0));
     }
   }, [courses, selectedCourseId]);
 
@@ -132,14 +164,18 @@ export default function AdminPanel({
     }
   }, [isOpen, selectedCourseId]);
 
-  const loadPaymentRequests = async () => {
+  const loadApprovalsAndEnrollments = async () => {
     setLoadingReqs(true);
     try {
-      const q = query(collection(db, 'paymentRequests'), orderBy('createdAt', 'desc'));
-      const snap = await getDocs(q);
-      setRequests(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      const [reqSnap, enrSnap] = await Promise.all([
+        getDocs(query(collection(db, 'paymentRequests'), orderBy('createdAt', 'desc'))),
+        getDocs(query(collection(db, 'enrollments'), orderBy('approvedAt', 'desc'))),
+      ]);
+      setRequests(reqSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      setEnrollments(enrSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
     } catch {
       setRequests([]);
+      setEnrollments([]);
     } finally {
       setLoadingReqs(false);
     }
@@ -147,7 +183,7 @@ export default function AdminPanel({
 
   useEffect(() => {
     if (isOpen && tab === 'approvals') {
-      loadPaymentRequests();
+      loadApprovalsAndEnrollments();
     }
   }, [isOpen, tab]);
 
@@ -158,6 +194,14 @@ export default function AdminPanel({
     setStatusMsg(msg);
   };
 
+  const getResolvedValidityDays = () => {
+    if (courseType === 'free') return 0;
+    if (validityPreset === 'custom') {
+      return Math.max(1, Number(customValidityDays) || 30);
+    }
+    return Math.max(0, Number(validityPreset) || 0);
+  };
+
   const handleCreateCourse = async (e) => {
     e.preventDefault();
     setErrorMsg('');
@@ -166,6 +210,7 @@ export default function AdminPanel({
       setErrorMsg('Course title is required.');
       return;
     }
+    const validityDays = getResolvedValidityDays();
     setCreatingCourse(true);
     try {
       let thumbnailUrl = '';
@@ -182,6 +227,7 @@ export default function AdminPanel({
         isFree: isFreeCourse,
         price: isFreeCourse ? 0 : Number(coursePrice) || 0,
         mrp: isFreeCourse ? 0 : Number(courseMrp) || 0,
+        validityDays,
         description: courseDesc.trim(),
         thumbnailUrl,
         isPublished: true,
@@ -191,12 +237,40 @@ export default function AdminPanel({
       setCourseDesc('');
       setThumbFile(null);
       setSelectedCourseId(created.id);
-      notify('Course created and published!');
+      notify(
+        `Course launched (${formatValidityLabel(validityDays, isFreeCourse)})!`
+      );
       if (onRefreshData) await onRefreshData();
     } catch (err) {
       setErrorMsg(err?.message || 'Could not create course.');
     } finally {
       setCreatingCourse(false);
+    }
+  };
+
+  const handleSaveCourseEdit = async (e) => {
+    e.preventDefault();
+    if (!selectedCourseId || !editTitle.trim()) return;
+    setSavingEdit(true);
+    setErrorMsg('');
+    try {
+      const priceVal = Math.max(0, Number(editPrice) || 0);
+      const mrpVal = Math.max(0, Number(editMrp) || 0);
+      const valDays = priceVal === 0 ? 0 : Math.max(0, Number(editValidityDays) || 0);
+      await updateDoc(doc(db, 'courses', selectedCourseId), {
+        title: editTitle.trim(),
+        price: priceVal,
+        mrp: mrpVal,
+        isFree: priceVal === 0,
+        validityDays: valDays,
+      });
+      setEditingCourse(false);
+      notify('Course price & validity updated!');
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not update course.');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -226,7 +300,10 @@ export default function AdminPanel({
     }
 
     const selectedCourseObj = courses.find((c) => c.id === selectedCourseId);
-    const lessonIsFree = lessonMode === 'youtube' || Boolean(selectedCourseObj?.isFree) || Number(selectedCourseObj?.price) === 0;
+    const lessonIsFree =
+      lessonMode === 'youtube' ||
+      Boolean(selectedCourseObj?.isFree) ||
+      Number(selectedCourseObj?.price) === 0;
 
     if (lessonMode === 'youtube') {
       if (!extractYouTubeId(lessonYoutubeUrl)) {
@@ -257,7 +334,6 @@ export default function AdminPanel({
       return;
     }
 
-    // Video upload to Firebase Storage
     if (!lessonVideoFile) {
       setErrorMsg('Select a video file (.mp4 / .mov / .webm) to upload.');
       return;
@@ -371,8 +447,17 @@ export default function AdminPanel({
     }
   };
 
+  const getCourseValidityDays = (courseId, fallbackDays) => {
+    const found = courses.find((c) => c.id === courseId);
+    if (found && found.validityDays !== undefined) return Number(found.validityDays) || 0;
+    if (fallbackDays !== undefined) return Number(fallbackDays) || 0;
+    return 0;
+  };
+
   const handleApproveRequest = async (reqItem) => {
     try {
+      const validityDays = getCourseValidityDays(reqItem.courseId, reqItem.validityDays);
+      const expiryDate = computeExpiryDate(validityDays);
       const enrollId = `${reqItem.uid}_${reqItem.courseId}`;
       await setDoc(doc(db, 'enrollments', enrollId), {
         uid: reqItem.uid,
@@ -382,14 +467,19 @@ export default function AdminPanel({
         studentEmail: reqItem.studentEmail || '',
         studentPhone: reqItem.studentPhone || '',
         proofUrl: reqItem.proofUrl || '',
+        validityDays,
+        expiresAt: expiryDate ? Timestamp.fromDate(expiryDate) : null,
         approvedAt: serverTimestamp(),
       });
       await updateDoc(doc(db, 'paymentRequests', reqItem.id), {
         status: 'approved',
         reviewedAt: serverTimestamp(),
       });
-      await loadPaymentRequests();
-      notify(`Unlocked "${reqItem.courseTitle}" for ${reqItem.studentEmail || reqItem.studentName}!`);
+      await loadApprovalsAndEnrollments();
+      const validText = expiryDate ? `Valid till ${formatShortDate(expiryDate)}` : 'Lifetime';
+      notify(
+        `Unlocked "${reqItem.courseTitle}" for ${reqItem.studentName || reqItem.studentEmail} (${validText})!`
+      );
     } catch (err) {
       setErrorMsg(err?.message || 'Approval failed.');
     }
@@ -401,7 +491,7 @@ export default function AdminPanel({
         status: 'rejected',
         reviewedAt: serverTimestamp(),
       });
-      await loadPaymentRequests();
+      await loadApprovalsAndEnrollments();
       notify('Payment request marked rejected.');
     } catch (err) {
       setErrorMsg(err?.message || 'Reject failed.');
@@ -425,20 +515,57 @@ export default function AdminPanel({
       }
       const userDoc = uSnap.docs[0].data();
       const targetCourse = courses.find((c) => c.id === manualCourseId);
+      const validityDays = getCourseValidityDays(manualCourseId);
+      const expiryDate = computeExpiryDate(validityDays);
       const enrollId = `${userDoc.uid}_${manualCourseId}`;
       await setDoc(doc(db, 'enrollments', enrollId), {
         uid: userDoc.uid,
         courseId: manualCourseId,
         courseTitle: targetCourse?.title || 'Course',
+        studentName: userDoc.name || '',
         studentEmail: userDoc.email,
         studentPhone: userDoc.phone || '',
-        utr: 'OFFLINE_CENTER_UNLOCK',
+        validityDays,
+        expiresAt: expiryDate ? Timestamp.fromDate(expiryDate) : null,
         approvedAt: serverTimestamp(),
       });
       setManualEmail('');
-      notify(`Course unlocked manually for ${userDoc.email}!`);
+      await loadApprovalsAndEnrollments();
+      const validText = expiryDate ? `Valid till ${formatShortDate(expiryDate)}` : 'Lifetime';
+      notify(`Course unlocked manually for ${userDoc.email} (${validText})!`);
     } catch (err) {
       setErrorMsg(err?.message || 'Manual unlock failed.');
+    }
+  };
+
+  const handleExtendEnrollment = async (enrollItem, extraDays) => {
+    try {
+      const status = getEnrollmentStatus(enrollItem);
+      const base =
+        status.expiresDate && status.expiresDate.getTime() > Date.now()
+          ? status.expiresDate
+          : new Date();
+      const nextDate = computeExpiryDate(extraDays, base);
+      await updateDoc(doc(db, 'enrollments', enrollItem.id), {
+        expiresAt: Timestamp.fromDate(nextDate),
+      });
+      await loadApprovalsAndEnrollments();
+      notify(`Extended ${enrollItem.studentEmail || enrollItem.studentName} till ${formatShortDate(nextDate)}.`);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not extend validity.');
+    }
+  };
+
+  const handleRevokeEnrollment = async (enrollItem) => {
+    if (!window.confirm(`Revoke access to "${enrollItem.courseTitle}" for ${enrollItem.studentEmail || enrollItem.studentName}?`)) {
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'enrollments', enrollItem.id));
+      await loadApprovalsAndEnrollments();
+      notify('Enrollment revoked and locked.');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not revoke access.');
     }
   };
 
@@ -450,9 +577,6 @@ export default function AdminPanel({
     try {
       let qrImageUrl = paymentSettings?.qrImageUrl || '';
       if (qrFile) {
-        if (qrImageUrl) {
-          // ignore if old url cannot be deleted
-        }
         const clean = qrFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         const qRef = ref(storage, `payment-qr/qr_${Date.now()}_${clean}`);
         await uploadBytes(qRef, qrFile);
@@ -499,7 +623,7 @@ export default function AdminPanel({
         <div className="admin-head">
           <div>
             <span className="section-tag gold">CK Jha Sir • Admin Dashboard</span>
-            <h3>Manage Courses, Videos &amp; Student Approvals</h3>
+            <h3>Manage Courses, Price, Validity &amp; Student Approvals</h3>
           </div>
           <div className="admin-tabs">
             <button
@@ -521,7 +645,7 @@ export default function AdminPanel({
               className={`mock-tab ${tab === 'approvals' ? 'active' : ''}`}
               onClick={() => setTab('approvals')}
             >
-              <Users size={14} /> Approvals
+              <Users size={14} /> Approvals &amp; Students
             </button>
             <button
               type="button"
@@ -536,17 +660,17 @@ export default function AdminPanel({
         {statusMsg && <div className="admin-status-ok">{statusMsg}</div>}
         {errorMsg && <div className="form-error">{errorMsg}</div>}
 
-        {/* TAB 1: PAID COURSES & VIDEO UPLOAD */}
+        {/* TAB 1: COURSES, PRICE, VALIDITY & VIDEO UPLOAD */}
         {tab === 'courses' && (
           <div className="admin-two-col">
             <div className="admin-panel-box">
-              <h4><Plus size={16} /> Create New Course with Price Tag</h4>
+              <h4><Plus size={16} /> Launch New Course (Price + Validity)</h4>
               <form onSubmit={handleCreateCourse} className="admin-form">
                 <label>
                   Course Title *
                   <input
                     type="text"
-                    placeholder="e.g., SSC CGL Maths Foundation Batch"
+                    placeholder="e.g., Class 10 Bihar Board Full Batch / SSC CGL Maths"
                     value={courseTitle}
                     onChange={(e) => setCourseTitle(e.target.value)}
                   />
@@ -579,26 +703,56 @@ export default function AdminPanel({
                 </div>
 
                 {courseType === 'paid' && (
-                  <div className="form-row">
-                    <label>
-                      Selling Price (₹) *
-                      <input
-                        type="number"
-                        min="1"
-                        value={coursePrice}
-                        onChange={(e) => setCoursePrice(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Original MRP (₹)
-                      <input
-                        type="number"
-                        min="0"
-                        value={courseMrp}
-                        onChange={(e) => setCourseMrp(e.target.value)}
-                      />
-                    </label>
-                  </div>
+                  <>
+                    <div className="form-row">
+                      <label>
+                        Selling Price (₹) *
+                        <input
+                          type="number"
+                          min="1"
+                          value={coursePrice}
+                          onChange={(e) => setCoursePrice(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Original MRP (₹)
+                        <input
+                          type="number"
+                          min="0"
+                          value={courseMrp}
+                          onChange={(e) => setCourseMrp(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="form-row">
+                      <label>
+                        Course Validity *
+                        <select
+                          value={validityPreset}
+                          onChange={(e) => setValidityPreset(e.target.value)}
+                        >
+                          {VALIDITY_PRESETS.map((p) => (
+                            <option key={p.value} value={p.value}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {validityPreset === 'custom' && (
+                        <label>
+                          Custom Days *
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder="e.g., 120"
+                            value={customValidityDays}
+                            onChange={(e) => setCustomValidityDays(e.target.value)}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </>
                 )}
 
                 <label>
@@ -614,45 +768,117 @@ export default function AdminPanel({
                   Description
                   <textarea
                     rows={2}
-                    placeholder="Topics covered, validity, notes..."
+                    placeholder="Topics covered, notes, exam target..."
                     value={courseDesc}
                     onChange={(e) => setCourseDesc(e.target.value)}
                   />
                 </label>
 
                 <button type="submit" className="btn btn-saffron" disabled={creatingCourse}>
-                  {creatingCourse ? 'Creating...' : 'Create & Publish Course'}
+                  {creatingCourse ? 'Launching...' : 'Launch & Publish Course'}
                 </button>
               </form>
 
               <div className="admin-list-block">
                 <h5>Existing Courses ({courses.length})</h5>
-                {courses.map((c) => (
-                  <div
-                    key={c.id}
-                    className={`admin-list-row ${selectedCourseId === c.id ? 'selected' : ''}`}
-                  >
-                    <button
-                      type="button"
-                      className="row-select-btn"
-                      onClick={() => setSelectedCourseId(c.id)}
-                    >
-                      <strong>{c.title}</strong>
-                      <span>
-                        {c.category} •{' '}
-                        {c.isFree || Number(c.price) === 0 ? 'FREE' : formatRupees(c.price)}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-danger-btn"
-                      onClick={() => handleDeleteCourse(c.id)}
-                      aria-label="Delete course"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                ))}
+                {courses.map((c) => {
+                  const isCSelected = selectedCourseId === c.id;
+                  const cFree = c.isFree || Number(c.price) === 0;
+                  return (
+                    <div key={c.id} className="course-admin-item">
+                      <div className={`admin-list-row ${isCSelected ? 'selected' : ''}`}>
+                        <button
+                          type="button"
+                          className="row-select-btn"
+                          onClick={() => {
+                            setSelectedCourseId(c.id);
+                            setEditingCourse(false);
+                          }}
+                        >
+                          <strong>{c.title}</strong>
+                          <span>
+                            {c.category} • {cFree ? 'FREE' : formatRupees(c.price)} •{' '}
+                            {formatValidityLabel(c.validityDays, cFree)}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-edit-btn"
+                          onClick={() => {
+                            setSelectedCourseId(c.id);
+                            setEditingCourse((prev) => (isCSelected ? !prev : true));
+                          }}
+                          title="Edit Price & Validity"
+                          aria-label="Edit course"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-danger-btn"
+                          onClick={() => handleDeleteCourse(c.id)}
+                          aria-label="Delete course"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+
+                      {isCSelected && editingCourse && (
+                        <form onSubmit={handleSaveCourseEdit} className="inline-edit-box">
+                          <label>
+                            Course Title
+                            <input
+                              type="text"
+                              value={editTitle}
+                              onChange={(e) => setEditTitle(e.target.value)}
+                            />
+                          </label>
+                          <div className="form-row">
+                            <label>
+                              Price (₹, 0 = Free)
+                              <input
+                                type="number"
+                                min="0"
+                                value={editPrice}
+                                onChange={(e) => setEditPrice(e.target.value)}
+                              />
+                            </label>
+                            <label>
+                              MRP (₹)
+                              <input
+                                type="number"
+                                min="0"
+                                value={editMrp}
+                                onChange={(e) => setEditMrp(e.target.value)}
+                              />
+                            </label>
+                            <label>
+                              Validity (Days, 0 = Lifetime)
+                              <input
+                                type="number"
+                                min="0"
+                                value={editValidityDays}
+                                onChange={(e) => setEditValidityDays(e.target.value)}
+                              />
+                            </label>
+                          </div>
+                          <div className="upi-btn-row">
+                            <button type="submit" className="btn btn-saffron btn-sm" disabled={savingEdit}>
+                              {savingEdit ? 'Saving...' : 'Save Changes'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-dark-outline btn-sm"
+                              onClick={() => setEditingCourse(false)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -660,7 +886,7 @@ export default function AdminPanel({
             <div className="admin-panel-box">
               <h4><Video size={16} /> Upload Videos to Selected Course</h4>
               {!selectedCourseId ? (
-                <p className="muted-p">Create or select a course on the left to add videos.</p>
+                <p className="muted-p">Launch or select a course on the left to add videos.</p>
               ) : (
                 <>
                   <form onSubmit={handleAddLesson} className="admin-form">
@@ -686,7 +912,7 @@ export default function AdminPanel({
                         Lesson Title *
                         <input
                           type="text"
-                          placeholder="e.g., Class 01 - Percentage Basics"
+                          placeholder="e.g., Class 01 - Chapter Basics"
                           value={lessonTitle}
                           onChange={(e) => setLessonTitle(e.target.value)}
                         />
@@ -760,7 +986,7 @@ export default function AdminPanel({
                       <div key={l.id} className="admin-list-row">
                         <div className="row-info">
                           <strong>{idx + 1}. {l.title}</strong>
-                          <span>{l.isFree ? 'Free YouTube Preview' : 'Paid Locked Video'}</span>
+                          <span>{l.isFree ? 'Free Preview' : 'Paid Locked Video'}</span>
                         </div>
                         <button
                           type="button"
@@ -789,7 +1015,7 @@ export default function AdminPanel({
                   Video Title *
                   <input
                     type="text"
-                    placeholder="e.g., SSC GD Reasoning Marathon by CK Jha Sir"
+                    placeholder="e.g., Class 10 Trigonometry Full Chapter"
                     value={ytTitle}
                     onChange={(e) => setYtTitle(e.target.value)}
                   />
@@ -865,7 +1091,7 @@ export default function AdminPanel({
           </div>
         )}
 
-        {/* TAB 3: PAYMENT APPROVALS & MANUAL UNLOCK */}
+        {/* TAB 3: PAYMENT APPROVALS & ENROLLED STUDENTS VALIDITY */}
         {tab === 'approvals' && (
           <div className="admin-approvals-wrap">
             <div className="admin-panel-box">
@@ -883,7 +1109,7 @@ export default function AdminPanel({
                 >
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.title} ({formatRupees(c.price)})
+                      {c.title} ({formatRupees(c.price)} • {formatValidityLabel(c.validityDays, c.isFree)})
                     </option>
                   ))}
                 </select>
@@ -895,8 +1121,8 @@ export default function AdminPanel({
 
             <div className="admin-panel-box">
               <div className="approvals-header">
-                <h4>Student UPI Payment Requests ({requests.length})</h4>
-                <button type="button" className="dark-pill-btn" onClick={loadPaymentRequests}>
+                <h4>Student Payment Screenshot Requests ({requests.length})</h4>
+                <button type="button" className="dark-pill-btn" onClick={loadApprovalsAndEnrollments}>
                   Refresh
                 </button>
               </div>
@@ -919,7 +1145,10 @@ export default function AdminPanel({
                           <span>Email: {r.studentEmail}</span>
                           <span>Phone: <strong>{r.studentPhone}</strong></span>
                           <span>Amount: <strong>{formatRupees(r.amount)}</strong></span>
-                          {r.utr && <span>Ref: <code>{r.utr}</code></span>}
+                          <span>
+                            Validity:{' '}
+                            <strong>{formatValidityLabel(getCourseValidityDays(r.courseId, r.validityDays))}</strong>
+                          </span>
                         </div>
                         {r.proofUrl && (
                           <a
@@ -956,6 +1185,64 @@ export default function AdminPanel({
                       )}
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+
+            <div className="admin-panel-box">
+              <div className="approvals-header">
+                <h4><CalendarClock size={16} /> Enrolled Students &amp; Validity ({enrollments.length})</h4>
+              </div>
+              {enrollments.length === 0 ? (
+                <p className="muted-p">No active student enrollments yet.</p>
+              ) : (
+                <div className="approvals-list">
+                  {enrollments.map((enr) => {
+                    const st = getEnrollmentStatus(enr);
+                    return (
+                      <div key={enr.id} className="approval-card">
+                        <div className="approval-info">
+                          <div className="approval-top-row">
+                            <strong>{enr.courseTitle}</strong>
+                            <span
+                              className={`req-status ${
+                                st.expired ? 'rejected' : 'approved'
+                              }`}
+                            >
+                              {st.expired
+                                ? `Expired (${formatShortDate(st.expiresDate)})`
+                                : st.expiresDate
+                                ? `${st.daysLeft}d left • Till ${formatShortDate(st.expiresDate)}`
+                                : 'Lifetime'}
+                            </span>
+                          </div>
+                          <div className="approval-meta">
+                            <span>Student: <strong>{enr.studentName || enr.studentEmail}</strong></span>
+                            {enr.studentEmail && <span>{enr.studentEmail}</span>}
+                            {enr.studentPhone && <span>Phone: {enr.studentPhone}</span>}
+                          </div>
+                        </div>
+                        <div className="approval-actions">
+                          <button
+                            type="button"
+                            className="btn btn-dark-outline btn-sm"
+                            onClick={() => handleExtendEnrollment(enr, 30)}
+                          >
+                            +30 Days
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-danger-btn"
+                            onClick={() => handleRevokeEnrollment(enr)}
+                            title="Revoke student access"
+                            aria-label="Revoke student access"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

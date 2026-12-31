@@ -11,9 +11,17 @@ import {
   Youtube,
   X,
   Filter,
+  CalendarClock,
 } from 'lucide-react';
 import { COURSE_STREAM_CATEGORIES } from '../data/instituteData';
-import { formatRupees, getYouTubeEmbedUrl, getYouTubeThumbnail } from '../lib/mediaUtils';
+import {
+  formatRupees,
+  formatShortDate,
+  formatValidityLabel,
+  getEnrollmentStatus,
+  getYouTubeEmbedUrl,
+  getYouTubeThumbnail,
+} from '../lib/mediaUtils';
 
 const TYPE_FILTERS = [
   { id: 'all', label: 'All Courses' },
@@ -49,6 +57,7 @@ export default function CoursesSection({
         isFree: isFreeCourse,
         price: priceNum,
         mrp: Number(c.mrp) || 0,
+        validityDays: c.validityDays ?? 0,
         thumbnailUrl: c.thumbnailUrl || '',
         createdSec: c.createdAt?.seconds || 0,
       };
@@ -66,6 +75,7 @@ export default function CoursesSection({
       isFree: true,
       price: 0,
       mrp: 0,
+      validityDays: 0,
       thumbnailUrl: getYouTubeThumbnail(v.youtubeUrl) || '',
       createdSec: v.createdAt?.seconds || 0,
     }));
@@ -96,11 +106,10 @@ export default function CoursesSection({
             <ShoppingBag size={13} />
             Courses &amp; Video Library
           </span>
-          <h2>Free &amp; Paid Courses for Competition &amp; Academic</h2>
+          <h2>Free &amp; Paid Courses for Academic &amp; Competition</h2>
           <p>
-            Filter between <strong>Free Courses</strong> (YouTube &amp; Demo Classes) and{' '}
-            <strong>Paid Courses</strong> across SSC, Bank, Railway, Defence, State Exams, and
-            Academic Hindi &amp; English Medium.
+            Filter between <strong>Free Courses</strong> and <strong>Paid Courses</strong> across
+            Academic (Hindi &amp; English Medium), SSC, Bank, Railway, Defence &amp; State Exams.
           </p>
         </div>
 
@@ -161,7 +170,7 @@ export default function CoursesSection({
             </h4>
             <p>
               {unifiedItems.length === 0
-                ? 'CK Jha Sir can publish Free YouTube courses and Paid recorded courses for Competition & Academic Hindi/English Medium from the Admin Panel.'
+                ? 'CK Jha Sir can publish Free YouTube courses and Paid recorded courses with price and validity from the Admin Panel.'
                 : 'Try switching back to "All Courses" or "All Streams" to browse available batches.'}
             </p>
             {unifiedItems.length > 0 ? (
@@ -242,7 +251,9 @@ export default function CoursesSection({
               }
 
               const course = item.raw;
-              const isEnrolled = item.isFree || isAdmin || Boolean(enrollmentsMap[course.id]);
+              const enrollStatus = getEnrollmentStatus(enrollmentsMap[course.id]);
+              const isEnrolled = item.isFree || isAdmin || enrollStatus.active;
+              const isExpired = !item.isFree && !isAdmin && enrollStatus.expired;
               const isPending = !isEnrolled && pendingCourseIds.has(course.id);
               const discountPct =
                 item.mrp > item.price && item.price > 0
@@ -277,6 +288,17 @@ export default function CoursesSection({
                     <h3>{course.title}</h3>
                     <p>{course.description}</p>
 
+                    {!item.isFree && (
+                      <div className="course-validity-line">
+                        <CalendarClock size={13} />
+                        <span>
+                          {enrollStatus.active && enrollStatus.expiresDate
+                            ? `Valid till ${formatShortDate(enrollStatus.expiresDate)} (${enrollStatus.daysLeft}d left)`
+                            : formatValidityLabel(item.validityDays, false)}
+                        </span>
+                      </div>
+                    )}
+
                     <div className="course-price-row">
                       <div className="price-stack">
                         <span className="price-now">
@@ -288,7 +310,13 @@ export default function CoursesSection({
                       </div>
                       <span
                         className={`access-status-pill ${
-                          isEnrolled ? 'unlocked' : isPending ? 'pending' : 'locked'
+                          isEnrolled
+                            ? 'unlocked'
+                            : isPending
+                            ? 'pending'
+                            : isExpired
+                            ? 'expired'
+                            : 'locked'
                         }`}
                       >
                         {item.isFree ? (
@@ -299,12 +327,17 @@ export default function CoursesSection({
                         ) : isEnrolled ? (
                           <>
                             <Unlock size={13} />
-                            Unlocked
+                            {enrollStatus.daysLeft ? `${enrollStatus.daysLeft}d Left` : 'Unlocked'}
                           </>
                         ) : isPending ? (
                           <>
                             <Clock size={13} />
                             Approval Pending
+                          </>
+                        ) : isExpired ? (
+                          <>
+                            <Clock size={13} />
+                            Expired
                           </>
                         ) : (
                           <>
@@ -331,7 +364,7 @@ export default function CoursesSection({
                           className="btn btn-saffron btn-sm"
                           onClick={() => onBuyCourse(course)}
                         >
-                          Buy {formatRupees(item.price)}
+                          {isExpired ? `Renew ${formatRupees(item.price)}` : `Buy ${formatRupees(item.price)}`}
                         </button>
                       )}
                     </div>

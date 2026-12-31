@@ -12,8 +12,14 @@ service cloud.firestore {
     }
 
     function isEnrolled(courseId) {
+      let enrollPath = /databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + courseId);
       return isSignedIn()
-        && exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + courseId));
+        && exists(enrollPath)
+        && (
+          !('expiresAt' in get(enrollPath).data)
+          || get(enrollPath).data.expiresAt == null
+          || request.time < get(enrollPath).data.expiresAt
+        );
     }
 
     function isFreeCourse(courseId) {
@@ -44,7 +50,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Courses catalog (metadata + price)
+    // Courses catalog (metadata + price + validity)
     match /courses/{courseId} {
       allow read: if resource.data.isPublished == true || isAdmin();
       allow write: if isAdmin();
@@ -54,7 +60,7 @@ service cloud.firestore {
         allow read: if get(/databases/$(database)/documents/courses/$(courseId)).data.isPublished == true || isAdmin();
         allow write: if isAdmin();
 
-        // Locked paid video storage paths & notes (free courses, enrolled students, or admin)
+        // Locked paid video storage paths & notes (free courses, active enrolled students, or admin)
         match /private/{docName} {
           allow read: if isAdmin() || isFreeCourse(courseId) || isEnrolled(courseId);
           allow write: if isAdmin();
@@ -71,7 +77,7 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // Course enrollments (ONLY admin can grant or revoke access)
+    // Course enrollments (ONLY admin can grant, extend, or revoke access)
     match /enrollments/{enrollId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow write: if isAdmin();

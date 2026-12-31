@@ -17,14 +17,22 @@ import {
   Clock,
   Youtube,
   ShieldCheck,
+  CalendarClock,
 } from 'lucide-react';
 import { db, storage } from '../lib/firebase';
-import { formatRupees, getYouTubeEmbedUrl } from '../lib/mediaUtils';
+import {
+  formatRupees,
+  formatShortDate,
+  formatValidityLabel,
+  getYouTubeEmbedUrl,
+} from '../lib/mediaUtils';
 
 export default function CoursePlayerModal({
   course,
   user,
   isEnrolled,
+  isExpired,
+  expiresDate,
   isPending,
   onClose,
   onBuyCourse,
@@ -57,7 +65,6 @@ export default function CoursePlayerModal({
         const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         setLessons(list);
 
-        // Auto-pick first accessible lesson
         const firstPlayable = list.find((l) => l.isFree || isEnrolled) || list[0] || null;
         if (firstPlayable) setActiveLesson(firstPlayable);
       } catch {
@@ -87,7 +94,6 @@ export default function CoursePlayerModal({
       return;
     }
 
-    // Paid video stored in Firebase Storage (path stored in private/media doc)
     setLoadingVideo(true);
     (async () => {
       try {
@@ -111,7 +117,7 @@ export default function CoursePlayerModal({
         if (!cancelled) {
           setVideoError(
             err?.code === 'storage/unauthorized' || err?.code === 'permission-denied'
-              ? 'Locked content. Purchase and approval required to watch this lecture.'
+              ? 'Locked content. Active course purchase & approval required.'
               : err?.message || 'Unable to load lecture video.'
           );
         }
@@ -128,6 +134,7 @@ export default function CoursePlayerModal({
   if (!course) return null;
 
   const canWatchActive = activeLesson && (activeLesson.isFree || isEnrolled);
+  const isFreeCourse = Boolean(course.isFree) || Number(course.price) === 0;
 
   return (
     <div className="lms-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
@@ -138,7 +145,17 @@ export default function CoursePlayerModal({
 
         <div className="course-modal-header">
           <div>
-            <span className="section-tag gold">{course.category || 'Competition Batch'}</span>
+            <div className="modal-tags-row">
+              <span className="section-tag gold">{course.category || 'Competition Batch'}</span>
+              {!isFreeCourse && (
+                <span className="validity-header-pill">
+                  <CalendarClock size={13} />
+                  {expiresDate && isEnrolled
+                    ? `Valid till ${formatShortDate(expiresDate)}`
+                    : formatValidityLabel(course.validityDays, false)}
+                </span>
+              )}
+            </div>
             <h3>{course.title}</h3>
           </div>
           {!isEnrolled && (
@@ -153,7 +170,7 @@ export default function CoursePlayerModal({
                   className="btn btn-saffron btn-sm"
                   onClick={() => onBuyCourse(course)}
                 >
-                  Unlock Full Course — {formatRupees(course.price)}
+                  {isExpired ? 'Renew Course' : 'Unlock Full Course'} — {formatRupees(course.price)}
                 </button>
               )}
             </div>
@@ -161,7 +178,6 @@ export default function CoursePlayerModal({
         </div>
 
         <div className="course-player-grid">
-          {/* Video Stage */}
           <div className="player-stage-col">
             {!activeLesson ? (
               <div className="player-placeholder">
@@ -172,10 +188,15 @@ export default function CoursePlayerModal({
                 <div className="locked-icon-circle">
                   <Lock size={30} />
                 </div>
-                <h4>This Paid Lecture is Locked</h4>
+                <h4>{isExpired ? 'Course Validity Expired' : 'This Paid Lecture is Locked'}</h4>
                 <p>
-                  Purchase <strong>{course.title}</strong> ({formatRupees(course.price)}) via UPI /
-                  QR to unlock all videos and PDF notes.
+                  {isExpired
+                    ? `Your validity for ${course.title} ended on ${formatShortDate(
+                        expiresDate
+                      )}. Renew to unlock all lectures again.`
+                    : `Purchase ${course.title} (${formatRupees(course.price)} • ${formatValidityLabel(
+                        course.validityDays
+                      )}) via UPI / QR to unlock all videos and PDF notes.`}
                 </p>
                 {isPending ? (
                   <span className="access-status-pill pending">
@@ -187,7 +208,7 @@ export default function CoursePlayerModal({
                     className="btn btn-saffron"
                     onClick={() => onBuyCourse(course)}
                   >
-                    Buy Course for {formatRupees(course.price)}
+                    {isExpired ? 'Renew Course' : 'Buy Course'} for {formatRupees(course.price)}
                   </button>
                 )}
               </div>
@@ -252,7 +273,6 @@ export default function CoursePlayerModal({
             )}
           </div>
 
-          {/* Syllabus Playlist */}
           <div className="playlist-col">
             <div className="playlist-head">
               <h4>Course Syllabus ({lessons.length})</h4>

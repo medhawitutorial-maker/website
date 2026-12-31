@@ -12,8 +12,14 @@ service firebase.storage {
     }
 
     function isEnrolled(courseId) {
+      let enrollPath = /databases/(default)/documents/enrollments/$(request.auth.uid + '_' + courseId);
       return isSignedIn()
-        && firestore.exists(/databases/(default)/documents/enrollments/$(request.auth.uid + '_' + courseId));
+        && firestore.exists(enrollPath)
+        && (
+          !('expiresAt' in firestore.get(enrollPath).data)
+          || firestore.get(enrollPath).data.expiresAt == null
+          || request.time < firestore.get(enrollPath).data.expiresAt
+        );
     }
 
     function isFreeCourse(courseId) {
@@ -21,7 +27,7 @@ service firebase.storage {
       return c.isFree == true || c.price == 0;
     }
 
-    // Course videos: accessible if free course, enrolled, or admin
+    // Course videos: accessible if free course, active enrolled student, or admin
     match /paid-videos/{courseId}/{allPaths=**} {
       allow read: if isAdmin() || isFreeCourse(courseId) || isEnrolled(courseId);
       allow write: if isAdmin();

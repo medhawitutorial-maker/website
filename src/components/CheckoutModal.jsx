@@ -14,7 +14,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { db, storage } from '../lib/firebase';
-import { formatRupees } from '../lib/mediaUtils';
+import { formatRupees, formatValidityLabel } from '../lib/mediaUtils';
 import { INSTITUTE_INFO } from '../data/instituteData';
 
 export default function CheckoutModal({
@@ -38,6 +38,7 @@ export default function CheckoutModal({
   const payeeName = paymentSettings?.payeeName || 'CK Jha - Medhavi Tutorial';
   const customQrUrl = paymentSettings?.qrImageUrl || '';
   const price = Number(course?.price) || 0;
+  const validityLabel = formatValidityLabel(course?.validityDays, false);
 
   useEffect(() => {
     if (user?.displayName && !studentName) {
@@ -111,6 +112,7 @@ export default function CheckoutModal({
         courseId: course.id,
         courseTitle: course.title,
         amount: price,
+        validityDays: Number(course.validityDays) || 0,
         proofUrl,
         status: 'pending',
         createdAt: serverTimestamp(),
@@ -133,7 +135,9 @@ export default function CheckoutModal({
     ? `https://wa.me/91${INSTITUTE_INFO.phone}?text=${encodeURIComponent(
         `*Medhavi Tutorial — Course Payment Submitted*\nCourse: ${course.title}\nAmount: ${formatRupees(
           price
-        )}\nStudent Name: ${doneRequest.studentName}\nEmail: ${doneRequest.studentEmail}\nPhone: ${
+        )} (${validityLabel})\nStudent Name: ${doneRequest.studentName}\nEmail: ${
+          doneRequest.studentEmail
+        }\nPhone: ${
           doneRequest.studentPhone
         }\nPayment screenshot uploaded on website. Please approve my course access.`
       )}`
@@ -150,7 +154,7 @@ export default function CheckoutModal({
           <>
             <div className="checkout-head">
               <span className="section-tag gold">
-                <QrCode size={13} /> Zero-Fee UPI Payment
+                <QrCode size={13} /> Zero-Fee UPI Payment • {validityLabel}
               </span>
               <h3>Pay {formatRupees(price)} for {course.title}</h3>
               <p>
@@ -256,8 +260,8 @@ export default function CheckoutModal({
             <h3>Payment Screenshot Sent to Admin!</h3>
             <p>
               Thank you, <strong>{doneRequest.studentName}</strong>! Your payment screenshot for{' '}
-              <strong>{course.title}</strong> has been sent to CK Jha Sir. Once approved, your paid
-              course videos will unlock automatically.
+              <strong>{course.title}</strong> ({validityLabel}) has been sent to CK Jha Sir. Once
+              approved, your paid course videos will unlock automatically.
             </p>
             <div className="done-actions">
               <a

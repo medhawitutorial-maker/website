@@ -30,6 +30,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { auth, db, isAdminUser } from './lib/firebase';
+import { getEnrollmentStatus } from './lib/mediaUtils';
 import MtLogo from './components/MtLogo';
 import MockPracticeWidget from './components/MockPracticeWidget';
 import AuthModal from './components/AuthModal';
@@ -1189,20 +1190,27 @@ export default function App() {
         reason={authReason}
       />
 
-      <CoursePlayerModal
-        course={activeCourse}
-        user={user}
-        isEnrolled={Boolean(
-          activeCourse &&
-            (activeCourse.isFree ||
-              Number(activeCourse.price) === 0 ||
-              isAdmin ||
-              enrollmentsMap[activeCourse.id])
-        )}
-        isPending={Boolean(activeCourse && pendingCourseIds.has(activeCourse.id))}
-        onClose={() => setActiveCourse(null)}
-        onBuyCourse={handleBuyCourse}
-      />
+      {(() => {
+        const activeEnrollStatus = activeCourse
+          ? getEnrollmentStatus(enrollmentsMap[activeCourse.id])
+          : { active: false, expired: false, expiresDate: null };
+        const activeIsFree =
+          activeCourse && (activeCourse.isFree || Number(activeCourse.price) === 0);
+        return (
+          <CoursePlayerModal
+            course={activeCourse}
+            user={user}
+            isEnrolled={Boolean(
+              activeCourse && (activeIsFree || isAdmin || activeEnrollStatus.active)
+            )}
+            isExpired={Boolean(activeCourse && !activeIsFree && !isAdmin && activeEnrollStatus.expired)}
+            expiresDate={activeEnrollStatus.expiresDate}
+            isPending={Boolean(activeCourse && pendingCourseIds.has(activeCourse.id))}
+            onClose={() => setActiveCourse(null)}
+            onBuyCourse={handleBuyCourse}
+          />
+        );
+      })()}
 
       <CheckoutModal
         course={checkoutCourse}
