@@ -956,7 +956,7 @@ export default function App() {
                 onClick={() =>
                   setModalImage({
                     src: '/images/poster.png',
-                    alt: 'Medhavi Tutorial Official Poster',
+                    alt: 'Medhawi Tutorial Official Poster',
                   })
                 }
                 aria-label="Open full poster preview"
