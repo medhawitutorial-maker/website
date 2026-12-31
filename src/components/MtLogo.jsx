@@ -9,7 +9,7 @@ export default function MtLogo({ size = 56, className = '' }) {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
-      aria-label="Medhavi Tutorial Logo"
+      aria-label="Medhawi Tutorial Logo"
     >
       {/* Outer ring */}
       <circle cx="60" cy="60" r="57" fill="#FFFFFF" stroke="#0B1E3D" strokeWidth="3.5" />
@@ -76,7 +76,7 @@ export default function MtLogo({ size = 56, className = '' }) {
         fill="#0B1E3D"
         letterSpacing="0.5"
       >
-        MEDHAVI TUTORIAL
+        MEDHAWI TUTORIAL
       </text>
 
       {/* Bottom tagline band */}

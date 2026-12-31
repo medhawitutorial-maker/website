@@ -35,7 +35,7 @@ export default function CheckoutModal({
   const [doneRequest, setDoneRequest] = useState(null);
 
   const upiId = paymentSettings?.upiId || '9279914292@ybl';
-  const payeeName = paymentSettings?.payeeName || 'CK Jha - Medhavi Tutorial';
+  const payeeName = paymentSettings?.payeeName || 'CK Jha - Medhawi Tutorial';
   const customQrUrl = paymentSettings?.qrImageUrl || '';
   const price = Number(course?.price) || 0;
   const validityLabel = formatValidityLabel(course?.validityDays, false);
@@ -133,7 +133,7 @@ export default function CheckoutModal({
 
   const whatsappConfirmUrl = doneRequest
     ? `https://wa.me/91${INSTITUTE_INFO.phone}?text=${encodeURIComponent(
-        `*Medhavi Tutorial — Course Payment Submitted*\nCourse: ${course.title}\nAmount: ${formatRupees(
+        `*Medhawi Tutorial — Course Payment Submitted*\nCourse: ${course.title}\nAmount: ${formatRupees(
           price
         )} (${validityLabel})\nStudent Name: ${doneRequest.studentName}\nEmail: ${
           doneRequest.studentEmail
@@ -166,7 +166,7 @@ export default function CheckoutModal({
             <div className="checkout-upi-box">
               <div className="qr-frame">
                 {customQrUrl || qrDataUrl ? (
-                  <img src={customQrUrl || qrDataUrl} alt="Medhavi Tutorial UPI QR Code" />
+                  <img src={customQrUrl || qrDataUrl} alt="Medhawi Tutorial UPI QR Code" />
                 ) : (
                   <span>Generating QR...</span>
                 )}

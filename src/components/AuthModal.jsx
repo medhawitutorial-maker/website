@@ -100,7 +100,7 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login', reas
         <div className="auth-head">
           <span className="section-tag gold">
             <Sparkles size={13} />
-            Medhavi Student Portal
+            Medhawi Student Portal
           </span>
           <h3>{mode === 'login' ? 'Sign In to Your Account' : 'Create Student Account'}</h3>
           {reason && <p className="auth-reason">{reason}</p>}

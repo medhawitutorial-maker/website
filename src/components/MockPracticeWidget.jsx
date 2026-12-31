@@ -162,7 +162,7 @@ export default function MockPracticeWidget({ onBookDemo }) {
           </h4>
           <p>
             {score === questions.length
-              ? 'Outstanding! Join Medhavi Tutorial Sunday Free Test Series to maintain top rank.'
+              ? 'Outstanding! Join Medhawi Tutorial Sunday Free Test Series to maintain top rank.'
               : 'Good effort! Our Basic-to-Advanced Digital Board & Doubt Clearing classes will boost your speed & accuracy.'}
           </p>
           <div className="result-actions">

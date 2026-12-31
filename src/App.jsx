@@ -260,7 +260,7 @@ export default function App() {
 
   const buildWhatsAppUrl = (ticket) => {
     const lines = [
-      `*Medhavi Tutorial — New Registration*`,
+      `*Medhawi Tutorial — New Registration*`,
       `Ref ID: ${ticket.id}`,
       `Student Name: ${ticket.name}`,
       `Mobile Number: ${ticket.phone}`,
@@ -326,7 +326,7 @@ export default function App() {
             <MtLogo size={44} />
             <div>
               <div className="brand-title">
-                <span>MEDHAVI</span> <span className="saffron">TUTORIAL</span>
+                <span>MEDHAWI</span> <span className="saffron">TUTORIAL</span>
               </div>
               <div className="brand-sub hindi-text">
                 {INSTITUTE_INFO.hindiMotto} • {INSTITUTE_INFO.location}
@@ -473,7 +473,7 @@ export default function App() {
               </div>
 
               <h1 className="hero-title">
-                MEDHAVI <span className="accent">TUTORIAL</span>
+                MEDHAWI <span className="accent">TUTORIAL</span>
               </h1>
 
               <div className="hero-subline">
@@ -709,7 +709,7 @@ export default function App() {
                 >
                   <img
                     src="/images/sunday-test-banner.jpg"
-                    alt="Medhavi Tutorial Free Sunday Test Series Banner by CK Jha Sir"
+                    alt="Medhawi Tutorial Free Sunday Test Series Banner by CK Jha Sir"
                   />
                   <span className="zoom-chip">
                     <ZoomIn size={14} />
@@ -725,7 +725,7 @@ export default function App() {
         <section id="features" className="section">
           <div className="container">
             <div className="section-head center">
-              <span className="section-tag">Why Choose Medhavi Tutorial</span>
+              <span className="section-tag">Why Choose Medhawi Tutorial</span>
               <h2>Built for Clarity, Speed &amp; Selection</h2>
               <p>
                 Structured Digital Board classes, dedicated 1-on-1 doubt clearing with CK Jha Sir,
@@ -893,7 +893,7 @@ export default function App() {
               <div className="director-photo-wrap">
                 <img
                   src="/images/director.jpg"
-                  alt="CK Jha Sir — Director & Lead Faculty at Medhavi Tutorial"
+                  alt="CK Jha Sir — Director & Lead Faculty at Medhawi Tutorial"
                   className="director-photo"
                 />
                 <div className="director-photo-badge">
@@ -905,7 +905,7 @@ export default function App() {
                 <span className="section-tag">Director &amp; Lead Mentor</span>
                 <h3>By CK Jha Sir — Focus, Discipline &amp; Success</h3>
                 <p>
-                  At <strong>Medhavi Tutorial, Baghwa</strong>, <strong>CK Jha Sir</strong> mentors
+                  At <strong>Medhawi Tutorial, Baghwa</strong>, <strong>CK Jha Sir</strong> mentors
                   every aspirant personally — from building rock-solid fundamentals on Digital Boards
                   to solving daily doubts and evaluating performance every Sunday.
                 </p>
@@ -934,7 +934,7 @@ export default function App() {
               <div className="poster-showcase-head">
                 <div>
                   <span className="section-tag">Official Institute Banner</span>
-                  <h3>Medhavi Tutorial Poster</h3>
+                  <h3>Medhawi Tutorial Poster</h3>
                 </div>
                 <button
                   type="button"
@@ -942,7 +942,7 @@ export default function App() {
                   onClick={() =>
                     setModalImage({
                       src: '/images/poster.png',
-                      alt: 'Medhavi Tutorial Official Poster',
+                      alt: 'Medhawi Tutorial Official Poster',
                     })
                   }
                 >
@@ -963,7 +963,7 @@ export default function App() {
               >
                 <img
                   src="/images/poster.png"
-                  alt="Medhavi Tutorial Official Poster"
+                  alt="Medhawi Tutorial Official Poster"
                 />
               </button>
               <p className="poster-caption">
@@ -1107,7 +1107,7 @@ export default function App() {
           <div className="footer-brand">
             <MtLogo size={50} />
             <div>
-              <h4>MEDHAVI TUTORIAL</h4>
+              <h4>MEDHAWI TUTORIAL</h4>
               <div className="hindi-text footer-hindi">
                 {INSTITUTE_INFO.hindiMotto} • By {INSTITUTE_INFO.directorName}
               </div>
@@ -1133,7 +1133,7 @@ export default function App() {
         <div className="footer-bottom">
           <div className="container">
             <div>
-              © {new Date().getFullYear()} Medhavi Tutorial, Baghwa (By CK Jha Sir) • Competition
+              © {new Date().getFullYear()} Medhawi Tutorial, Baghwa (By CK Jha Sir) • Competition
               &amp; Academic Classes
             </div>
             <div className="footer-credit">@ Shri Abhinav</div>
@@ -1148,7 +1148,7 @@ export default function App() {
           target="_blank"
           rel="noreferrer"
           className="float-btn whatsapp"
-          aria-label="WhatsApp Medhavi Tutorial"
+          aria-label="WhatsApp Medhawi Tutorial"
         >
           <MessageSquare size={18} />
           <span>WhatsApp</span>

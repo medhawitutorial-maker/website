@@ -110,7 +110,7 @@ export default function AdminPanel({
   // UPI Settings state
   const [upiId, setUpiId] = useState(paymentSettings?.upiId || '9279914292@ybl');
   const [payeeName, setPayeeName] = useState(
-    paymentSettings?.payeeName || 'CK Jha - Medhavi Tutorial'
+    paymentSettings?.payeeName || 'CK Jha - Medhawi Tutorial'
   );
   const [upiNote, setUpiNote] = useState(
     paymentSettings?.instructions ||
@@ -139,7 +139,7 @@ export default function AdminPanel({
   useEffect(() => {
     if (paymentSettings) {
       setUpiId(paymentSettings.upiId || '9279914292@ybl');
-      setPayeeName(paymentSettings.payeeName || 'CK Jha - Medhavi Tutorial');
+      setPayeeName(paymentSettings.payeeName || 'CK Jha - Medhawi Tutorial');
       setUpiNote(paymentSettings.instructions || '');
     }
   }, [paymentSettings]);
@@ -1268,7 +1268,7 @@ export default function AdminPanel({
                   Payee Display Name *
                   <input
                     type="text"
-                    placeholder="e.g., CK Jha - Medhavi Tutorial"
+                    placeholder="e.g., CK Jha - Medhawi Tutorial"
                     value={payeeName}
                     onChange={(e) => setPayeeName(e.target.value)}
                   />

@@ -1,5 +1,5 @@
 export const INSTITUTE_INFO = {
-  name: 'MEDHAVI TUTORIAL',
+  name: 'MEDHAWI TUTORIAL',
   hindiName: 'मेधावी ट्यूटोरियल',
   directorName: 'CK Jha Sir',
   location: 'बघवा (Baghwa)',
@@ -11,7 +11,7 @@ export const INSTITUTE_INFO = {
   phone: '9279914292',
   phoneHref: 'tel:+919279914292',
   whatsappHref:
-    'https://wa.me/919279914292?text=Namaste%20CK%20Jha%20Sir%20%2F%20Medhavi%20Tutorial%2C%20I%20would%20like%20to%20enquire%20about%20admission%20and%20classes.',
+    'https://wa.me/919279914292?text=Namaste%20CK%20Jha%20Sir%20%2F%20Medhawi%20Tutorial%2C%20I%20would%20like%20to%20enquire%20about%20admission%20and%20classes.',
 };
 
 export const COURSE_STREAM_CATEGORIES = [

@@ -244,7 +244,7 @@ export default function CoursePlayerModal({
                 />
                 {user?.email && (
                   <div className="video-watermark" aria-hidden="true">
-                    {user.email} • Medhavi Tutorial
+                    {user.email} • Medhawi Tutorial
                   </div>
                 )}
               </div>
