@@ -3570,3 +3570,9 @@
   font-size: 0.88rem;
   color: var(--text-primary);
 }
+
+
+.footer-credit {
+  color: var(--gold);
+  font-weight: 700;
+}

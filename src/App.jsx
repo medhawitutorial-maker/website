@@ -1132,8 +1132,8 @@ export default function App() {
         </div>
         <div className="footer-bottom">
           <div className="container">
-            © {new Date().getFullYear()} Medhavi Tutorial, Baghwa (By CK Jha Sir) • Best for
-            Competition Classes
+            © {new Date().getFullYear()} Medhavi Tutorial, Baghwa (By CK Jha Sir) • Competition &amp;
+            Academic Classes • <span className="footer-credit">@ Shri Abhinav</span>
           </div>
         </div>
       </footer>
