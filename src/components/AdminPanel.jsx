@@ -5,6 +5,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   orderBy,
   query,
@@ -14,6 +15,7 @@ import {
   where,
 } from 'firebase/firestore';
 import {
+  deleteObject,
   getDownloadURL,
   ref,
   uploadBytes,
@@ -343,12 +345,55 @@ export default function AdminPanel({
     }
   };
 
-  const handleDeleteCourse = async (courseId) => {
-    if (!window.confirm('Delete this course from the catalog?')) return;
+  const safeDeleteStorageFile = async (pathOrUrl) => {
+    if (!pathOrUrl) return;
     try {
+      await deleteObject(ref(storage, pathOrUrl));
+    } catch {
+      // Ignore if already deleted or external URL
+    }
+  };
+
+  const deleteLessonDocAndMedia = async (courseId, lessonId) => {
+    try {
+      const mediaRef = doc(db, 'courses', courseId, 'lessons', lessonId, 'private', 'media');
+      const mediaSnap = await getDoc(mediaRef);
+      if (mediaSnap.exists()) {
+        const m = mediaSnap.data();
+        await Promise.all([
+          safeDeleteStorageFile(m.storagePath),
+          safeDeleteStorageFile(m.notesPath),
+        ]);
+        await deleteDoc(mediaRef);
+      }
+    } catch {
+      // Continue deleting lesson doc
+    }
+    await deleteDoc(doc(db, 'courses', courseId, 'lessons', lessonId));
+  };
+
+  const handleDeleteCourse = async (courseId) => {
+    const target = courses.find((c) => c.id === courseId);
+    if (
+      !window.confirm(
+        `Delete "${target?.title || 'this course'}" and all its uploaded videos & notes permanently?`
+      )
+    ) {
+      return;
+    }
+    setErrorMsg('');
+    try {
+      const lSnap = await getDocs(collection(db, 'courses', courseId, 'lessons'));
+      await Promise.all(lSnap.docs.map((d) => deleteLessonDocAndMedia(courseId, d.id)));
+      if (target?.thumbnailUrl) {
+        await safeDeleteStorageFile(target.thumbnailUrl);
+      }
       await deleteDoc(doc(db, 'courses', courseId));
-      notify('Course deleted.');
-      if (selectedCourseId === courseId) setSelectedCourseId('');
+      notify('Course and all its uploaded videos & notes deleted.');
+      if (selectedCourseId === courseId) {
+        setSelectedCourseId('');
+        setLessons([]);
+      }
       if (onRefreshData) await onRefreshData();
     } catch (err) {
       setErrorMsg(err?.message || 'Delete failed.');
@@ -474,9 +519,9 @@ export default function AdminPanel({
   const handleDeleteLesson = async (lesson) => {
     if (!window.confirm(`Delete lesson "${lesson.title}"?`)) return;
     try {
-      await deleteDoc(doc(db, 'courses', selectedCourseId, 'lessons', lesson.id));
+      await deleteLessonDocAndMedia(selectedCourseId, lesson.id);
       await loadLessonsForCourse(selectedCourseId);
-      notify('Lesson deleted.');
+      notify('Lesson and video file deleted.');
     } catch (err) {
       setErrorMsg(err?.message || 'Could not delete lesson.');
     }
@@ -610,6 +655,13 @@ export default function AdminPanel({
   const handleDeleteComingSoon = async (id) => {
     if (!window.confirm('Remove this Coming Soon item from the Home page?')) return;
     try {
+      const target = comingSoonItems.find((item) => item.id === id);
+      if (target) {
+        await Promise.all([
+          safeDeleteStorageFile(target.posterUrl),
+          safeDeleteStorageFile(target.videoUrl),
+        ]);
+      }
       await deleteDoc(doc(db, 'comingSoon', id));
       notify('Coming Soon launch removed from Home Page.');
       if (onRefreshData) await onRefreshData();
