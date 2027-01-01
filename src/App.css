@@ -3732,4 +3732,128 @@
   .course-card-actions {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .admin-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .admin-tabs .mock-tab {
+    justify-content: center;
+    padding: 0.5rem 0.45rem;
+    font-size: 0.74rem;
+  }
+}
+
+/* ===== ADMIN QUICK ACTION BAR & FLOW STRIP ===== */
+.admin-count-pill,
+.tab-pending-dot {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.admin-quick-bar {
+  position: relative;
+  z-index: 35;
+  background: rgba(14, 10, 6, 0.94);
+  border-bottom: 1px solid rgba(249, 115, 22, 0.35);
+  backdrop-filter: blur(12px);
+  padding: 0.5rem 0;
+}
+
+.admin-quick-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.admin-quick-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--gold);
+}
+
+.admin-quick-btns {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.admin-qbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.admin-qbtn:hover {
+  border-color: var(--saffron);
+  color: var(--saffron-bright);
+}
+
+.admin-qbtn.primary {
+  background: var(--saffron-soft);
+  border-color: rgba(249, 115, 22, 0.55);
+  color: var(--saffron-bright);
+}
+
+.admin-qbtn.alert {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fecaca;
+}
+
+.admin-flow-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  background: rgba(251, 191, 36, 0.07);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.admin-flow-strip strong {
+  color: var(--gold);
+}
+
+@media (max-width: 640px) {
+  .admin-quick-btns {
+    width: 100%;
+  }
+
+  .admin-qbtn {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 36px;
+    font-size: 0.72rem;
+  }
 }

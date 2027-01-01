@@ -27,6 +27,9 @@ import {
   LogOut,
   Shield,
   UserCheck,
+  Upload,
+  Youtube,
+  Settings,
 } from 'lucide-react';
 import { auth, db, isAdminUser } from './lib/firebase';
 import { getEnrollmentStatus } from './lib/mediaUtils';
@@ -101,6 +104,8 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authReason, setAuthReason] = useState('');
   const [adminOpen, setAdminOpen] = useState(false);
+  const [adminInitialTab, setAdminInitialTab] = useState('courses');
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
 
   const [courses, setCourses] = useState([]);
   const [freeVideos, setFreeVideos] = useState([]);
@@ -174,18 +179,51 @@ export default function App() {
     }
   }, []);
 
+  const loadAdminPendingCount = useCallback(async (currentUser) => {
+    if (!isAdminUser(currentUser)) {
+      setPendingApprovalsCount(0);
+      return;
+    }
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'paymentRequests'), where('status', '==', 'pending'))
+      );
+      setPendingApprovalsCount(snap.size);
+    } catch {
+      // Ignore if rules block before token settles
+    }
+  }, []);
+
   useEffect(() => {
     loadCatalog();
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       loadUserAccess(currentUser?.uid || null);
+      loadAdminPendingCount(currentUser);
       if (currentUser && pendingBuyAfterLogin) {
         setCheckoutCourse(pendingBuyAfterLogin);
         setPendingBuyAfterLogin(null);
       }
     });
     return () => unsub();
-  }, [loadCatalog, loadUserAccess, pendingBuyAfterLogin]);
+  }, [loadCatalog, loadUserAccess, loadAdminPendingCount, pendingBuyAfterLogin]);
+
+  useEffect(() => {
+    const refreshOnFocus = () => {
+      if (auth.currentUser) {
+        loadUserAccess(auth.currentUser.uid);
+        loadAdminPendingCount(auth.currentUser);
+      }
+    };
+    window.addEventListener('focus', refreshOnFocus);
+    return () => window.removeEventListener('focus', refreshOnFocus);
+  }, [loadUserAccess, loadAdminPendingCount]);
+
+  const openAdminTab = useCallback((targetTab = 'courses') => {
+    setAdminInitialTab(targetTab);
+    setMobileMenuOpen(false);
+    setAdminOpen(true);
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 640px)');
@@ -473,11 +511,14 @@ export default function App() {
             {isAdmin && (
               <button
                 type="button"
-                className="btn btn-saffron btn-sm desktop-only-btn"
-                onClick={() => setAdminOpen(true)}
+                className="btn btn-saffron btn-sm"
+                onClick={() => openAdminTab(pendingApprovalsCount > 0 ? 'approvals' : 'courses')}
               >
                 <Shield size={14} />
                 <span>Admin</span>
+                {pendingApprovalsCount > 0 && (
+                  <span className="admin-count-pill">{pendingApprovalsCount}</span>
+                )}
               </button>
             )}
 
@@ -495,7 +536,7 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                className="dark-pill-btn desktop-only-btn"
+                className="dark-pill-btn"
                 onClick={() => {
                   setAuthReason('');
                   setAuthModalOpen(true);
@@ -522,6 +563,49 @@ export default function App() {
         </div>
       </header>
 
+      {isAdmin && (
+        <div className="admin-quick-bar">
+          <div className="container admin-quick-inner">
+            <span className="admin-quick-label">
+              <Shield size={14} /> Admin Logged In (CK Jha Sir)
+            </span>
+            <div className="admin-quick-btns">
+              <button
+                type="button"
+                className="admin-qbtn primary"
+                onClick={() => openAdminTab('courses')}
+              >
+                <Upload size={14} /> Upload Course / Paid Video
+              </button>
+              <button
+                type="button"
+                className="admin-qbtn"
+                onClick={() => openAdminTab('free')}
+              >
+                <Youtube size={14} /> Add Free YouTube
+              </button>
+              <button
+                type="button"
+                className={`admin-qbtn ${pendingApprovalsCount > 0 ? 'alert' : ''}`}
+                onClick={() => openAdminTab('approvals')}
+              >
+                <CheckCircle2 size={14} /> Approve Payments
+                {pendingApprovalsCount > 0 && (
+                  <span className="admin-count-pill">{pendingApprovalsCount}</span>
+                )}
+              </button>
+              <button
+                type="button"
+                className="admin-qbtn"
+                onClick={() => openAdminTab('upi')}
+              >
+                <Settings size={14} /> UPI &amp; QR
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MAIN SITE CONTENT OVER DARK VIDEO BACKGROUND */}
       <main id="top" className="site-content">
         {currentPage === 'courses' ? (
@@ -533,7 +617,7 @@ export default function App() {
             isAdmin={isAdmin}
             onOpenCourse={(course) => setActiveCourse(course)}
             onBuyCourse={handleBuyCourse}
-            onOpenAdmin={() => setAdminOpen(true)}
+            onOpenAdmin={() => openAdminTab('courses')}
             onBackHome={() => navigatePage('home')}
           />
         ) : (
@@ -1251,11 +1335,13 @@ export default function App() {
 
       <AdminPanel
         isOpen={adminOpen}
+        initialTab={adminInitialTab}
         onClose={() => setAdminOpen(false)}
         courses={courses}
         freeVideos={freeVideos}
         paymentSettings={paymentSettings}
         onRefreshData={loadCatalog}
+        onApprovalsChanged={() => loadAdminPendingCount(user)}
       />
     </div>
   );

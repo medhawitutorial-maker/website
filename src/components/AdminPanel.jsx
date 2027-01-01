@@ -54,15 +54,18 @@ import {
 
 export default function AdminPanel({
   isOpen,
+  initialTab = 'courses',
   onClose,
   courses,
   freeVideos,
   paymentSettings,
   onRefreshData,
+  onApprovalsChanged,
 }) {
-  const [tab, setTab] = useState('courses'); // 'courses' | 'free' | 'approvals' | 'upi'
+  const [tab, setTab] = useState(initialTab); // 'courses' | 'free' | 'approvals' | 'upi'
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [fileResetKey, setFileResetKey] = useState(0);
 
   // Course creation state
   const [courseTitle, setCourseTitle] = useState('');
@@ -126,11 +129,23 @@ export default function AdminPanel({
   const [savingUpi, setSavingUpi] = useState(false);
 
   useEffect(() => {
+    if (isOpen && initialTab) {
+      setTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
+
+  useEffect(() => {
     if (!selectedCourseId && courses.length > 0) {
       setSelectedCourseId(courses[0].id);
       setManualCourseId(courses[0].id);
     }
   }, [courses, selectedCourseId]);
+
+  useEffect(() => {
+    if (!manualCourseId && courses.length > 0) {
+      setManualCourseId(courses[0].id);
+    }
+  }, [courses, manualCourseId]);
 
   useEffect(() => {
     const selected = courses.find((c) => c.id === selectedCourseId);
@@ -173,25 +188,46 @@ export default function AdminPanel({
   const loadApprovalsAndEnrollments = async () => {
     setLoadingReqs(true);
     try {
-      const [reqSnap, enrSnap] = await Promise.all([
-        getDocs(query(collection(db, 'paymentRequests'), orderBy('createdAt', 'desc'))),
-        getDocs(query(collection(db, 'enrollments'), orderBy('approvedAt', 'desc'))),
+      const [reqResult, enrResult] = await Promise.allSettled([
+        getDocs(collection(db, 'paymentRequests')),
+        getDocs(collection(db, 'enrollments')),
       ]);
-      setRequests(reqSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      setEnrollments(enrSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    } catch {
-      setRequests([]);
-      setEnrollments([]);
+
+      if (reqResult.status === 'fulfilled') {
+        const list = reqResult.value.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => {
+            const aPend = a.status === 'pending' ? 0 : 1;
+            const bPend = b.status === 'pending' ? 0 : 1;
+            if (aPend !== bPend) return aPend - bPend;
+            return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
+          });
+        setRequests(list);
+      } else {
+        setRequests([]);
+        setErrorMsg(
+          reqResult.reason?.message || 'Could not load payment requests. Check admin login or rules.'
+        );
+      }
+
+      if (enrResult.status === 'fulfilled') {
+        const eList = enrResult.value.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (b.approvedAt?.seconds || 0) - (a.approvedAt?.seconds || 0));
+        setEnrollments(eList);
+      } else {
+        setEnrollments([]);
+      }
     } finally {
       setLoadingReqs(false);
     }
   };
 
   useEffect(() => {
-    if (isOpen && tab === 'approvals') {
+    if (isOpen) {
       loadApprovalsAndEnrollments();
     }
-  }, [isOpen, tab]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -245,9 +281,10 @@ export default function AdminPanel({
       setCourseTitle('');
       setCourseDesc('');
       setThumbFile(null);
+      setFileResetKey((k) => k + 1);
       setSelectedCourseId(created.id);
       notify(
-        `Course launched (${formatValidityLabel(validityDays, isFreeCourse)})!`
+        `Course launched (${formatValidityLabel(validityDays, isFreeCourse)})! Now upload its videos on the right / below.`
       );
       if (onRefreshData) await onRefreshData();
     } catch (err) {
@@ -396,10 +433,16 @@ export default function AdminPanel({
       setLessonVideoFile(null);
       setLessonNotesFile(null);
       setUploadPct(0);
+      setFileResetKey((k) => k + 1);
       await loadLessonsForCourse(selectedCourseId);
       notify('Paid video uploaded & locked securely in Firebase Storage!');
     } catch (err) {
-      setErrorMsg(err?.message || 'Video upload failed.');
+      const code = err?.code ? ` (${err.code})` : '';
+      setErrorMsg(
+        `${err?.message || 'Video upload failed.'}${code} — Make sure you are signed in as ${
+          'medhawitutorial@gmail.com'
+        } and Firebase Storage is active.`
+      );
     } finally {
       setUploadingLesson(false);
     }
@@ -488,6 +531,8 @@ export default function AdminPanel({
         reviewedAt: serverTimestamp(),
       });
       await loadApprovalsAndEnrollments();
+      if (onApprovalsChanged) onApprovalsChanged();
+      if (onRefreshData) onRefreshData();
       const validText = expiryDate ? `Valid till ${formatShortDate(expiryDate)}` : 'Lifetime';
       notify(
         `Unlocked "${reqItem.courseTitle}" for ${reqItem.studentName || reqItem.studentEmail} (${validText})!`
@@ -504,6 +549,7 @@ export default function AdminPanel({
         reviewedAt: serverTimestamp(),
       });
       await loadApprovalsAndEnrollments();
+      if (onApprovalsChanged) onApprovalsChanged();
       notify('Payment request marked rejected.');
     } catch (err) {
       setErrorMsg(err?.message || 'Reject failed.');
@@ -514,18 +560,30 @@ export default function AdminPanel({
     e.preventDefault();
     setErrorMsg('');
     setStatusMsg('');
-    if (!manualEmail.trim() || !manualCourseId) {
+    const rawEmail = manualEmail.trim();
+    if (!rawEmail || !manualCourseId) {
       setErrorMsg('Enter student registered email and select a course.');
       return;
     }
     try {
-      const uq = query(collection(db, 'users'), where('email', '==', manualEmail.trim()));
-      const uSnap = await getDocs(uq);
-      if (uSnap.empty) {
+      const targetEmailLower = rawEmail.toLowerCase();
+      let userDoc = null;
+      const exactSnap = await getDocs(
+        query(collection(db, 'users'), where('email', '==', rawEmail))
+      );
+      if (!exactSnap.empty) {
+        userDoc = exactSnap.docs[0].data();
+      } else {
+        const allUsersSnap = await getDocs(collection(db, 'users'));
+        const matched = allUsersSnap.docs.find(
+          (d) => (d.data().email || '').trim().toLowerCase() === targetEmailLower
+        );
+        if (matched) userDoc = matched.data();
+      }
+      if (!userDoc) {
         setErrorMsg('No student account found with that email. Ask student to sign in once first.');
         return;
       }
-      const userDoc = uSnap.docs[0].data();
       const targetCourse = courses.find((c) => c.id === manualCourseId);
       const validityDays = getCourseValidityDays(manualCourseId);
       const expiryDate = computeExpiryDate(validityDays);
@@ -543,6 +601,7 @@ export default function AdminPanel({
       });
       setManualEmail('');
       await loadApprovalsAndEnrollments();
+      if (onApprovalsChanged) onApprovalsChanged();
       const validText = expiryDate ? `Valid till ${formatShortDate(expiryDate)}` : 'Lifetime';
       notify(`Course unlocked manually for ${userDoc.email} (${validText})!`);
     } catch (err) {
@@ -625,6 +684,8 @@ export default function AdminPanel({
     }
   };
 
+  const pendingRequestsCount = requests.filter((r) => r.status === 'pending').length;
+
   return (
     <div className="lms-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
       <div className="lms-modal-card admin-modal" onClick={(e) => e.stopPropagation()}>
@@ -643,21 +704,24 @@ export default function AdminPanel({
               className={`mock-tab ${tab === 'courses' ? 'active' : ''}`}
               onClick={() => setTab('courses')}
             >
-              <BookOpen size={14} /> Courses &amp; Lessons
+              <BookOpen size={14} /> Courses &amp; Videos
             </button>
             <button
               type="button"
               className={`mock-tab ${tab === 'free' ? 'active' : ''}`}
               onClick={() => setTab('free')}
             >
-              <Youtube size={14} /> Free Videos
+              <Youtube size={14} /> Free YouTube
             </button>
             <button
               type="button"
               className={`mock-tab ${tab === 'approvals' ? 'active' : ''}`}
               onClick={() => setTab('approvals')}
             >
-              <Users size={14} /> Approvals &amp; Students
+              <Users size={14} /> Approvals{' '}
+              {pendingRequestsCount > 0 && (
+                <span className="tab-pending-dot">{pendingRequestsCount}</span>
+              )}
             </button>
             <button
               type="button"
@@ -667,6 +731,14 @@ export default function AdminPanel({
               <Settings size={14} /> UPI &amp; QR
             </button>
           </div>
+        </div>
+
+        <div className="admin-flow-strip">
+          <span><strong>Paid Video:</strong> 1) Launch/Select Course → 2) Upload MP4 Video → Auto-locked for buyers</span>
+          <span>•</span>
+          <span><strong>Free Video:</strong> Use <em>Free YouTube</em> tab</span>
+          <span>•</span>
+          <span><strong>Approve Payment:</strong> Open <em>Approvals</em> tab → Check screenshot → Click <em>Approve &amp; Unlock</em></span>
         </div>
 
         {statusMsg && <div className="admin-status-ok">{statusMsg}</div>}
@@ -793,6 +865,7 @@ export default function AdminPanel({
                 <label>
                   Course Thumbnail (Optional)
                   <input
+                    key={`thumb-${fileResetKey}`}
                     type="file"
                     accept="image/*"
                     onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
@@ -920,11 +993,27 @@ export default function AdminPanel({
             {/* Right: Upload Paid Video / Free Preview to Selected Course */}
             <div className="admin-panel-box">
               <h4><Video size={16} /> Upload Videos to Selected Course</h4>
-              {!selectedCourseId ? (
-                <p className="muted-p">Launch or select a course on the left to add videos.</p>
+              {courses.length === 0 ? (
+                <p className="muted-p">Launch a course on the left first, then upload its video lectures here.</p>
               ) : (
                 <>
                   <form onSubmit={handleAddLesson} className="admin-form">
+                    <label>
+                      Uploading Into Course *
+                      <select
+                        value={selectedCourseId}
+                        onChange={(e) => {
+                          setSelectedCourseId(e.target.value);
+                          setEditingCourse(false);
+                        }}
+                      >
+                        {courses.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title} ({c.isFree || Number(c.price) === 0 ? 'FREE' : formatRupees(c.price)})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <div className="lesson-mode-switch">
                       <button
                         type="button"
@@ -978,6 +1067,7 @@ export default function AdminPanel({
                         <label>
                           Select Paid Video File (.mp4 / .mov / .webm) *
                           <input
+                            key={`vid-${fileResetKey}`}
                             type="file"
                             accept="video/*"
                             onChange={(e) => setLessonVideoFile(e.target.files?.[0] || null)}
@@ -986,6 +1076,7 @@ export default function AdminPanel({
                         <label>
                           PDF Class Notes (Optional)
                           <input
+                            key={`pdf-${fileResetKey}`}
                             type="file"
                             accept="application/pdf"
                             onChange={(e) => setLessonNotesFile(e.target.files?.[0] || null)}
