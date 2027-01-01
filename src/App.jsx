@@ -17,7 +17,6 @@ import {
   Calendar,
   MapPin,
   Megaphone,
-  Award,
   ZoomIn,
   X,
   MessageSquare,
@@ -43,7 +42,6 @@ import {
   SUNDAY_TEST_SERIES,
   TOP_PILLARS,
   CORE_FEATURES,
-  EXAM_CATEGORIES,
 } from './data/instituteData';
 import './App.css';
 
@@ -80,15 +78,20 @@ const DIGITAL_BOARD_LEVELS = [
   },
 ];
 
-const INTRO_DURATION_MS = 4200;
+const INTRO_DURATION_MS = 2200;
+
+const getInitialPage = () =>
+  typeof window !== 'undefined' && window.location.pathname.startsWith('/courses')
+    ? 'courses'
+    : 'home';
 
 export default function App() {
   const videoRef = useRef(null);
-  const [introActive, setIntroActive] = useState(true);
+  const [currentPage, setCurrentPage] = useState(getInitialPage);
+  const [introActive, setIntroActive] = useState(() => getInitialPage() === 'home');
   const [isMobileView, setIsMobileView] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)').matches : false
   );
-  const [activeExamId, setActiveExamId] = useState('academic-hindi');
   const [boardStep, setBoardStep] = useState(0);
   const [modalImage, setModalImage] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -223,7 +226,40 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  useEffect(() => {
+    const onPopState = () => {
+      const next = getInitialPage();
+      setCurrentPage(next);
+      if (next === 'courses') setIntroActive(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigatePage = useCallback((page, hash = '') => {
+    setIntroActive(false);
+    setMobileMenuOpen(false);
+    const targetPath = page === 'courses' ? '/courses' : '/';
+    const targetUrl = hash ? `${targetPath}${hash}` : targetPath;
+    if (typeof window !== 'undefined') {
+      const currentFull = `${window.location.pathname}${window.location.hash}`;
+      if (currentFull !== targetUrl) {
+        window.history.pushState({ page }, '', targetUrl);
+      }
+    }
+    setCurrentPage(page);
+    if (page === 'home' && hash) {
+      setTimeout(() => {
+        const el = document.getElementById(hash.replace('#', ''));
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
   const replayIntro = () => {
+    if (currentPage !== 'home') navigatePage('home');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (videoRef.current) {
       videoRef.current.muted = true;
@@ -248,14 +284,9 @@ export default function App() {
     setPendingCourseIds((prev) => new Set(prev).add(courseId));
   };
 
-  const activeExam =
-    EXAM_CATEGORIES.find((e) => e.id === activeExamId) || EXAM_CATEGORIES[0];
-
   const scrollToAdmissionWith = (updates) => {
     setFormData((prev) => ({ ...prev, ...updates }));
-    setIntroActive(false);
-    const el = document.getElementById('join-us');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
+    navigatePage('home', '#join-us');
   };
 
   const buildWhatsAppUrl = (ticket) => {
@@ -322,7 +353,14 @@ export default function App() {
       {/* SINGLE SLEEK MATTE BLACK NAVBAR */}
       <header className="site-header">
         <div className="container header-inner">
-          <a href="#top" className="brand-lockup" onClick={() => setIntroActive(false)}>
+          <a
+            href="/"
+            className="brand-lockup"
+            onClick={(e) => {
+              e.preventDefault();
+              navigatePage('home', '#top');
+            }}
+          >
             <MtLogo size={44} />
             <div>
               <div className="brand-title">
@@ -335,25 +373,51 @@ export default function App() {
           </a>
 
           <nav className={`main-nav ${mobileMenuOpen ? 'open' : ''}`} aria-label="Main Navigation">
-            <a href="#top" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
+            <a
+              href="/"
+              className={currentPage === 'home' ? 'active-nav-link' : ''}
+              onClick={(e) => {
+                e.preventDefault();
+                navigatePage('home', '#top');
+              }}
+            >
               Home
             </a>
-            <a href="#courses-hub" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
+            <a
+              href="/courses"
+              className={currentPage === 'courses' ? 'active-nav-link' : ''}
+              onClick={(e) => {
+                e.preventDefault();
+                navigatePage('courses');
+              }}
+            >
               Courses
             </a>
-            <a href="#courses" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
-              Batches
-            </a>
-            <a href="#sunday-test" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
+            <a
+              href="/#sunday-test"
+              onClick={(e) => {
+                e.preventDefault();
+                navigatePage('home', '#sunday-test');
+              }}
+            >
               Sunday Test
             </a>
-            <a href="#mock-test" onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}>
+            <a
+              href="/#mock-test"
+              onClick={(e) => {
+                e.preventDefault();
+                navigatePage('home', '#mock-test');
+              }}
+            >
               Live Quiz
             </a>
             <a
-              href="#join-us"
+              href="/#join-us"
               className="nav-cta"
-              onClick={() => { setIntroActive(false); setMobileMenuOpen(false); }}
+              onClick={(e) => {
+                e.preventDefault();
+                navigatePage('home', '#join-us');
+              }}
             >
               Register
             </a>
@@ -460,7 +524,21 @@ export default function App() {
 
       {/* MAIN SITE CONTENT OVER DARK VIDEO BACKGROUND */}
       <main id="top" className="site-content">
-        {/* HERO SECTION */}
+        {currentPage === 'courses' ? (
+          <CoursesSection
+            courses={courses}
+            freeVideos={freeVideos}
+            enrollmentsMap={enrollmentsMap}
+            pendingCourseIds={pendingCourseIds}
+            isAdmin={isAdmin}
+            onOpenCourse={(course) => setActiveCourse(course)}
+            onBuyCourse={handleBuyCourse}
+            onOpenAdmin={() => setAdminOpen(true)}
+            onBackHome={() => navigatePage('home')}
+          />
+        ) : (
+          <>
+            {/* HERO SECTION */}
         <section className="hero-section">
           <div className="container hero-grid">
             <div className="hero-copy">
@@ -518,8 +596,15 @@ export default function App() {
               </div>
 
               <div className="hero-cta-row">
-                <a href="#courses-hub" className="btn btn-saffron btn-lg">
-                  Explore Courses (Free &amp; Paid)
+                <a
+                  href="/courses"
+                  className="btn btn-saffron btn-lg"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigatePage('courses');
+                  }}
+                >
+                  Explore Courses (Academic &amp; Competition)
                   <ArrowRight size={18} />
                 </a>
                 <a href="#sunday-test" className="btn btn-dark-glass btn-lg">
@@ -592,8 +677,8 @@ export default function App() {
               <div key={dup} className="exam-marquee-items">
                 <span>★ COMPETITION &amp; ACADEMIC CLASSES ★</span>
                 <span>BY CK JHA SIR • BAGHWA</span>
-                <span>ACADEMIC (HINDI MEDIUM • CLASS 6–12)</span>
-                <span>ACADEMIC (ENGLISH MEDIUM • CBSE/BOARD)</span>
+                <span>ACADEMIC (HINDI MEDIUM • CLASS 6–12 &amp; ARTS/SCIENCE)</span>
+                <span>ACADEMIC (ENGLISH MEDIUM • CLASS 6–12 &amp; ARTS/SCIENCE)</span>
                 <span>SSC • BANK • RAILWAY • DEFENCE • STATE EXAMS</span>
                 <span>FREE &amp; PAID COURSES • UPI QR SCREENSHOT UNLOCK</span>
                 <span>FREE SUNDAY TEST SERIES • 10 AM – 12 PM</span>
@@ -601,18 +686,6 @@ export default function App() {
             ))}
           </div>
         </div>
-
-        {/* UNIFIED COURSES LIBRARY (FREE & PAID WITH FILTERS) */}
-        <CoursesSection
-          courses={courses}
-          freeVideos={freeVideos}
-          enrollmentsMap={enrollmentsMap}
-          pendingCourseIds={pendingCourseIds}
-          isAdmin={isAdmin}
-          onOpenCourse={(course) => setActiveCourse(course)}
-          onBuyCourse={handleBuyCourse}
-          onOpenAdmin={() => setAdminOpen(true)}
-        />
 
         {/* FREE SUNDAY TEST SERIES (निःशुल्क टेस्ट सीरीज) */}
         <section id="sunday-test" className="section">
@@ -789,86 +862,6 @@ export default function App() {
                 <div className="board-screen-content">
                   <div className="board-formula">{DIGITAL_BOARD_LEVELS[boardStep].boardText}</div>
                   <p className="board-note">{DIGITAL_BOARD_LEVELS[boardStep].note}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* COMPETITION & ACADEMIC BATCHES EXPLORER */}
-        <section id="courses" className="section">
-          <div className="container">
-            <div className="section-head center">
-              <span className="section-tag gold">★ Competition &amp; Academic Batches ★</span>
-              <h2>Targeted Batches for Competition &amp; School Boards</h2>
-              <p>
-                Select any Competition or Academic (Hindi Medium / English Medium) track below to
-                view covered exams, subjects, and batch timings.
-              </p>
-            </div>
-
-            <div className="exam-selector-grid">
-              {EXAM_CATEGORIES.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className={`exam-tile ${activeExamId === cat.id ? 'active' : ''}`}
-                  onClick={() => setActiveExamId(cat.id)}
-                >
-                  <span className="exam-tile-badge">{cat.badge}</span>
-                  <div className="exam-tile-short">{cat.short}</div>
-                  <div className="exam-tile-title">{cat.title}</div>
-                </button>
-              ))}
-            </div>
-
-            <div className="exam-detail-dark-panel">
-              <div className="exam-detail-left">
-                <span className="section-tag">{activeExam.badge}</span>
-                <h3>{activeExam.title}</h3>
-                <p>{activeExam.description}</p>
-                <div className="detail-meta">
-                  <div>
-                    <Clock size={16} />
-                    <span>{activeExam.batchTime}</span>
-                  </div>
-                  <div>
-                    <Calendar size={16} />
-                    <span>{activeExam.duration}</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-saffron"
-                  onClick={() => scrollToAdmissionWith({ exam: activeExam.short })}
-                >
-                  Enroll in {activeExam.short} Batch
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-
-              <div className="exam-detail-right">
-                <div className="detail-dark-box">
-                  <h4>Exams Covered</h4>
-                  <ul>
-                    {activeExam.exams.map((ex) => (
-                      <li key={ex}>
-                        <CheckCircle2 size={15} />
-                        <span>{ex}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="detail-dark-box">
-                  <h4>Core Subjects Taught</h4>
-                  <ul>
-                    {activeExam.subjects.map((sub) => (
-                      <li key={sub}>
-                        <Award size={15} />
-                        <span>{sub}</span>
-                      </li>
-                    ))}
-                  </ul>
                 </div>
               </div>
             </div>
@@ -1099,6 +1092,8 @@ export default function App() {
             </div>
           </div>
         </section>
+          </>
+        )}
       </main>
 
       {/* DARK FOOTER */}
@@ -1118,11 +1113,42 @@ export default function App() {
           </div>
 
           <div className="footer-links">
-            <a href="#top" onClick={() => setIntroActive(false)}>Home</a>
-            <a href="#courses-hub">Courses</a>
-            <a href="#courses">Batches</a>
-            <a href="#sunday-test">Sunday Test</a>
-            <a href="#join-us">Register</a>
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigatePage('home', '#top');
+              }}
+            >
+              Home
+            </a>
+            <a
+              href="/courses"
+              onClick={(e) => {
+                e.preventDefault();
+                navigatePage('courses');
+              }}
+            >
+              Courses
+            </a>
+            <a
+              href="/#sunday-test"
+              onClick={(e) => {
+                e.preventDefault();
+                navigatePage('home', '#sunday-test');
+              }}
+            >
+              Sunday Test
+            </a>
+            <a
+              href="/#join-us"
+              onClick={(e) => {
+                e.preventDefault();
+                navigatePage('home', '#join-us');
+              }}
+            >
+              Register
+            </a>
           </div>
 
           <div className="footer-contact">

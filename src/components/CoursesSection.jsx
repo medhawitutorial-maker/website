@@ -10,10 +10,18 @@ import {
   BookOpen,
   Youtube,
   X,
-  Filter,
   CalendarClock,
+  ArrowLeft,
+  GraduationCap,
+  Award,
 } from 'lucide-react';
-import { COURSE_STREAM_CATEGORIES } from '../data/instituteData';
+import {
+  ACADEMIC_CLASSES,
+  COMPETITIVE_STREAMS,
+  COURSE_TRACKS,
+  resolveCourseSubCategory,
+  resolveCourseTrack,
+} from '../data/instituteData';
 import {
   formatRupees,
   formatShortDate,
@@ -38,22 +46,32 @@ export default function CoursesSection({
   onOpenCourse,
   onBuyCourse,
   onOpenAdmin,
+  onBackHome,
 }) {
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'free' | 'paid'
-  const [catFilter, setCatFilter] = useState('ALL');
+  const [activeTrack, setActiveTrack] = useState('ALL'); // 'ALL' | 'ACADEMIC_HINDI' | 'ACADEMIC_ENGLISH' | 'COMPETITION'
+  const [subFilters, setSubFilters] = useState({
+    ACADEMIC_HINDI: 'ALL',
+    ACADEMIC_ENGLISH: 'ALL',
+    COMPETITION: 'ALL',
+  });
   const [activeFreeVideo, setActiveFreeVideo] = useState(null);
 
   const unifiedItems = useMemo(() => {
     const courseItems = (courses || []).map((c) => {
       const priceNum = Number(c.price) || 0;
       const isFreeCourse = Boolean(c.isFree) || priceNum === 0;
+      const track = resolveCourseTrack(c);
+      const subCategory = resolveCourseSubCategory(c, track);
       return {
         kind: 'course',
         id: `course_${c.id}`,
         raw: c,
         title: c.title || '',
         description: c.description || '',
-        category: (c.category || 'SSC').toUpperCase(),
+        track,
+        subCategory,
+        categoryLabel: subCategory || c.category || track,
         isFree: isFreeCourse,
         price: priceNum,
         mrp: Number(c.mrp) || 0,
@@ -63,57 +81,263 @@ export default function CoursesSection({
       };
     });
 
-    const ytItems = (freeVideos || []).map((v) => ({
-      kind: 'youtube',
-      id: `yt_${v.id}`,
-      raw: v,
-      title: v.title || '',
-      description: v.description || '',
-      category: (v.category || v.subject || 'FREE DEMO').toUpperCase(),
-      subjectLabel: v.subject || v.category || 'Free Lecture',
-      youtubeUrl: v.youtubeUrl || '',
-      isFree: true,
-      price: 0,
-      mrp: 0,
-      validityDays: 0,
-      thumbnailUrl: getYouTubeThumbnail(v.youtubeUrl) || '',
-      createdSec: v.createdAt?.seconds || 0,
-    }));
+    const ytItems = (freeVideos || []).map((v) => {
+      const track = resolveCourseTrack(v);
+      const subCategory = resolveCourseSubCategory(v, track);
+      return {
+        kind: 'youtube',
+        id: `yt_${v.id}`,
+        raw: v,
+        title: v.title || '',
+        description: v.description || '',
+        track,
+        subCategory,
+        categoryLabel: v.subject || subCategory,
+        youtubeUrl: v.youtubeUrl || '',
+        isFree: true,
+        price: 0,
+        mrp: 0,
+        validityDays: 0,
+        thumbnailUrl: getYouTubeThumbnail(v.youtubeUrl) || '',
+        createdSec: v.createdAt?.seconds || 0,
+      };
+    });
 
     return [...courseItems, ...ytItems].sort((a, b) => b.createdSec - a.createdSec);
   }, [courses, freeVideos]);
 
-  const filteredItems = useMemo(() => {
+  const priceFilteredItems = useMemo(() => {
     return unifiedItems.filter((item) => {
       if (typeFilter === 'free' && !item.isFree) return false;
       if (typeFilter === 'paid' && item.isFree) return false;
-      if (catFilter !== 'ALL') {
-        const itemCat = item.category;
-        if (itemCat !== catFilter && !itemCat.includes(catFilter)) return false;
-      }
       return true;
     });
-  }, [unifiedItems, typeFilter, catFilter]);
+  }, [unifiedItems, typeFilter]);
 
   const freeCount = unifiedItems.filter((i) => i.isFree).length;
   const paidCount = unifiedItems.filter((i) => !i.isFree).length;
 
+  const visibleTracks =
+    activeTrack === 'ALL'
+      ? COURSE_TRACKS
+      : COURSE_TRACKS.filter((t) => t.id === activeTrack);
+
+  const setTrackSubFilter = (trackId, value) => {
+    setSubFilters((prev) => ({ ...prev, [trackId]: value }));
+  };
+
+  const renderCard = (item) => {
+    if (item.kind === 'youtube') {
+      return (
+        <article key={item.id} className="paid-course-card is-free-card">
+          <button
+            type="button"
+            className="video-thumb-btn"
+            onClick={() => setActiveFreeVideo(item.raw)}
+            aria-label={`Watch ${item.title}`}
+          >
+            {item.thumbnailUrl ? (
+              <img src={item.thumbnailUrl} alt={item.title} loading="lazy" />
+            ) : (
+              <div className="thumb-fallback">
+                <Youtube size={36} />
+              </div>
+            )}
+            <div className="thumb-play-overlay">
+              <span className="play-circle">
+                <Play size={22} fill="currentColor" />
+              </span>
+            </div>
+            <span className="free-badge-pill">FREE</span>
+            <span className="course-cat-pill right">{item.categoryLabel}</span>
+          </button>
+
+          <div className="course-card-body">
+            <h3>{item.title}</h3>
+            {item.description && <p>{item.description}</p>}
+
+            <div className="course-price-row">
+              <div className="price-stack">
+                <span className="price-now">FREE</span>
+              </div>
+              <span className="access-status-pill unlocked">
+                <Youtube size={13} />
+                YouTube Class
+              </span>
+            </div>
+
+            <div className="course-card-actions">
+              <button
+                type="button"
+                className="btn btn-saffron btn-sm"
+                onClick={() => setActiveFreeVideo(item.raw)}
+              >
+                <PlayCircle size={15} />
+                Watch Free Now
+              </button>
+            </div>
+          </div>
+        </article>
+      );
+    }
+
+    const course = item.raw;
+    const enrollStatus = getEnrollmentStatus(enrollmentsMap[course.id]);
+    const isEnrolled = item.isFree || isAdmin || enrollStatus.active;
+    const isExpired = !item.isFree && !isAdmin && enrollStatus.expired;
+    const isPending = !isEnrolled && pendingCourseIds.has(course.id);
+    const discountPct =
+      item.mrp > item.price && item.price > 0
+        ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
+        : 0;
+
+    return (
+      <article
+        key={item.id}
+        className={`paid-course-card ${item.isFree ? 'is-free-card' : ''}`}
+      >
+        <div className="course-thumb-wrap" onClick={() => onOpenCourse(course)}>
+          {item.thumbnailUrl ? (
+            <img src={item.thumbnailUrl} alt={course.title} loading="lazy" />
+          ) : (
+            <div className="course-thumb-placeholder">
+              <PlayCircle size={40} />
+              <span>{item.categoryLabel}</span>
+            </div>
+          )}
+          <span className="course-cat-pill">{item.categoryLabel}</span>
+          {item.isFree ? (
+            <span className="free-badge-pill right-top">FREE COURSE</span>
+          ) : (
+            discountPct > 0 && (
+              <span className="course-discount-pill">{discountPct}% OFF</span>
+            )
+          )}
+        </div>
+
+        <div className="course-card-body">
+          <h3>{course.title}</h3>
+          <p>{course.description}</p>
+
+          {!item.isFree && (
+            <div className="course-validity-line">
+              <CalendarClock size={13} />
+              <span>
+                {enrollStatus.active && enrollStatus.expiresDate
+                  ? `Valid till ${formatShortDate(enrollStatus.expiresDate)} (${enrollStatus.daysLeft}d left)`
+                  : formatValidityLabel(item.validityDays, false)}
+              </span>
+            </div>
+          )}
+
+          <div className="course-price-row">
+            <div className="price-stack">
+              <span className="price-now">
+                {item.isFree ? 'FREE' : formatRupees(item.price)}
+              </span>
+              {!item.isFree && item.mrp > item.price && (
+                <span className="price-mrp">{formatRupees(item.mrp)}</span>
+              )}
+            </div>
+            <span
+              className={`access-status-pill ${
+                isEnrolled
+                  ? 'unlocked'
+                  : isPending
+                  ? 'pending'
+                  : isExpired
+                  ? 'expired'
+                  : 'locked'
+              }`}
+            >
+              {item.isFree ? (
+                <>
+                  <Unlock size={13} />
+                  Free Access
+                </>
+              ) : isEnrolled ? (
+                <>
+                  <Unlock size={13} />
+                  {enrollStatus.daysLeft ? `${enrollStatus.daysLeft}d Left` : 'Unlocked'}
+                </>
+              ) : isPending ? (
+                <>
+                  <Clock size={13} />
+                  Approval Pending
+                </>
+              ) : isExpired ? (
+                <>
+                  <Clock size={13} />
+                  Expired
+                </>
+              ) : (
+                <>
+                  <Lock size={13} />
+                  Locked
+                </>
+              )}
+            </span>
+          </div>
+
+          <div className="course-card-actions">
+            <button
+              type="button"
+              className={`btn ${isEnrolled ? 'btn-saffron' : 'btn-dark-outline'} btn-sm`}
+              onClick={() => onOpenCourse(course)}
+            >
+              <PlayCircle size={15} />
+              {isEnrolled ? 'Watch Course' : 'View Syllabus'}
+            </button>
+
+            {!isEnrolled && !isPending && (
+              <button
+                type="button"
+                className="btn btn-saffron btn-sm"
+                onClick={() => onBuyCourse(course)}
+              >
+                {isExpired
+                  ? `Renew ${formatRupees(item.price)}`
+                  : `Buy ${formatRupees(item.price)}`}
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
+
   return (
-    <section id="courses-hub" className="section">
+    <section className="courses-page-wrap">
       <div className="container">
-        <div className="section-head center">
+        {/* Top Back & Title Header */}
+        <div className="courses-page-top">
+          <button type="button" className="dark-pill-btn" onClick={onBackHome}>
+            <ArrowLeft size={15} />
+            <span>Back to Home</span>
+          </button>
+
+          {isAdmin && (
+            <button type="button" className="btn btn-saffron btn-sm" onClick={onOpenAdmin}>
+              <Sparkles size={14} />
+              <span>Launch / Manage Courses</span>
+            </button>
+          )}
+        </div>
+
+        <div className="section-head center courses-page-head">
           <span className="section-tag gold">
             <ShoppingBag size={13} />
-            Courses &amp; Video Library
+            Courses Library
           </span>
-          <h2>Free &amp; Paid Courses for Academic &amp; Competition</h2>
+          <h1>Academic &amp; Competitive Exam Courses</h1>
           <p>
-            Filter between <strong>Free Courses</strong> and <strong>Paid Courses</strong> across
-            Academic (Hindi &amp; English Medium), SSC, Bank, Railway, Defence &amp; State Exams.
+            Choose <strong>Free Courses</strong> or <strong>Paid Courses</strong> organized by{' '}
+            <strong>Academic (Hindi Medium)</strong>, <strong>Academic (English Medium)</strong>,
+            and <strong>Competitive Exams</strong>.
           </p>
         </div>
 
-        {/* Filter Bar: Free/Paid + Stream Categories */}
+        {/* Global Price Filter + Track Switcher */}
         <div className="courses-filter-panel">
           <div className="type-filter-row" role="tablist" aria-label="Course Price Filter">
             {TYPE_FILTERS.map((f) => {
@@ -135,245 +359,110 @@ export default function CoursesSection({
             })}
           </div>
 
-          <div className="cat-filter-scroll" role="group" aria-label="Stream Filter">
-            <span className="cat-filter-icon">
-              <Filter size={13} />
-            </span>
+          <div className="track-tabs-row" role="tablist" aria-label="Course Sections">
             <button
               type="button"
-              className={`cat-chip ${catFilter === 'ALL' ? 'active' : ''}`}
-              onClick={() => setCatFilter('ALL')}
+              role="tab"
+              aria-selected={activeTrack === 'ALL'}
+              className={`cat-chip ${activeTrack === 'ALL' ? 'active' : ''}`}
+              onClick={() => setActiveTrack('ALL')}
             >
-              All Streams
+              All Sections
             </button>
-            {COURSE_STREAM_CATEGORIES.map((cat) => (
+            {COURSE_TRACKS.map((track) => (
               <button
-                key={cat}
+                key={track.id}
                 type="button"
-                className={`cat-chip ${catFilter === cat ? 'active' : ''}`}
-                onClick={() => setCatFilter(cat)}
+                role="tab"
+                aria-selected={activeTrack === track.id}
+                className={`cat-chip ${activeTrack === track.id ? 'active' : ''}`}
+                onClick={() => setActiveTrack(track.id)}
               >
-                {cat}
+                {track.label}
               </button>
             ))}
           </div>
         </div>
 
-        {/* Course Cards Grid */}
-        {filteredItems.length === 0 ? (
-          <div className="empty-lms-card">
-            <BookOpen size={34} />
-            <h4>
-              {unifiedItems.length === 0
-                ? 'Courses & Demo Classes Launching Soon'
-                : 'No Courses Match This Filter'}
-            </h4>
-            <p>
-              {unifiedItems.length === 0
-                ? 'CK Jha Sir can publish Free YouTube courses and Paid recorded courses with price and validity from the Admin Panel.'
-                : 'Try switching back to "All Courses" or "All Streams" to browse available batches.'}
-            </p>
-            {unifiedItems.length > 0 ? (
-              <button
-                type="button"
-                className="btn btn-dark-outline btn-sm"
-                onClick={() => {
-                  setTypeFilter('all');
-                  setCatFilter('ALL');
-                }}
-              >
-                Reset Filters
-              </button>
-            ) : (
-              isAdmin && (
-                <button type="button" className="btn btn-saffron btn-sm" onClick={onOpenAdmin}>
-                  <Sparkles size={15} />
-                  Add Course / Video
-                </button>
-              )
-            )}
-          </div>
-        ) : (
-          <div className="paid-courses-grid">
-            {filteredItems.map((item) => {
-              if (item.kind === 'youtube') {
-                return (
-                  <article key={item.id} className="paid-course-card is-free-card">
-                    <button
-                      type="button"
-                      className="video-thumb-btn"
-                      onClick={() => setActiveFreeVideo(item.raw)}
-                      aria-label={`Watch ${item.title}`}
-                    >
-                      {item.thumbnailUrl ? (
-                        <img src={item.thumbnailUrl} alt={item.title} loading="lazy" />
-                      ) : (
-                        <div className="thumb-fallback">
-                          <Youtube size={36} />
-                        </div>
-                      )}
-                      <div className="thumb-play-overlay">
-                        <span className="play-circle">
-                          <Play size={22} fill="currentColor" />
-                        </span>
-                      </div>
-                      <span className="free-badge-pill">FREE</span>
-                      <span className="course-cat-pill right">{item.subjectLabel}</span>
-                    </button>
+        {/* Structured Course Sections */}
+        <div className="track-sections-stack">
+          {visibleTracks.map((track) => {
+            const subList =
+              track.id === 'COMPETITION' ? COMPETITIVE_STREAMS : ACADEMIC_CLASSES;
+            const currentSub = subFilters[track.id] || 'ALL';
 
-                    <div className="course-card-body">
-                      <h3>{item.title}</h3>
-                      {item.description && <p>{item.description}</p>}
-
-                      <div className="course-price-row">
-                        <div className="price-stack">
-                          <span className="price-now">FREE</span>
-                        </div>
-                        <span className="access-status-pill unlocked">
-                          <Youtube size={13} />
-                          YouTube Class
-                        </span>
-                      </div>
-
-                      <div className="course-card-actions">
-                        <button
-                          type="button"
-                          className="btn btn-saffron btn-sm"
-                          onClick={() => setActiveFreeVideo(item.raw)}
-                        >
-                          <PlayCircle size={15} />
-                          Watch Free Now
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
+            const trackItems = priceFilteredItems.filter((item) => item.track === track.id);
+            const filteredTrackItems = trackItems.filter((item) => {
+              if (currentSub === 'ALL') return true;
+              if (currentSub === 'Class 6 to 12') {
+                return item.subCategory.startsWith('Class ');
               }
+              return item.subCategory === currentSub;
+            });
 
-              const course = item.raw;
-              const enrollStatus = getEnrollmentStatus(enrollmentsMap[course.id]);
-              const isEnrolled = item.isFree || isAdmin || enrollStatus.active;
-              const isExpired = !item.isFree && !isAdmin && enrollStatus.expired;
-              const isPending = !isEnrolled && pendingCourseIds.has(course.id);
-              const discountPct =
-                item.mrp > item.price && item.price > 0
-                  ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
-                  : 0;
-
-              return (
-                <article
-                  key={item.id}
-                  className={`paid-course-card ${item.isFree ? 'is-free-card' : ''}`}
-                >
-                  <div className="course-thumb-wrap" onClick={() => onOpenCourse(course)}>
-                    {item.thumbnailUrl ? (
-                      <img src={item.thumbnailUrl} alt={course.title} loading="lazy" />
-                    ) : (
-                      <div className="course-thumb-placeholder">
-                        <PlayCircle size={40} />
-                        <span>{item.category}</span>
-                      </div>
-                    )}
-                    <span className="course-cat-pill">{item.category}</span>
-                    {item.isFree ? (
-                      <span className="free-badge-pill right-top">FREE COURSE</span>
-                    ) : (
-                      discountPct > 0 && (
-                        <span className="course-discount-pill">{discountPct}% OFF</span>
-                      )
-                    )}
-                  </div>
-
-                  <div className="course-card-body">
-                    <h3>{course.title}</h3>
-                    <p>{course.description}</p>
-
-                    {!item.isFree && (
-                      <div className="course-validity-line">
-                        <CalendarClock size={13} />
-                        <span>
-                          {enrollStatus.active && enrollStatus.expiresDate
-                            ? `Valid till ${formatShortDate(enrollStatus.expiresDate)} (${enrollStatus.daysLeft}d left)`
-                            : formatValidityLabel(item.validityDays, false)}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="course-price-row">
-                      <div className="price-stack">
-                        <span className="price-now">
-                          {item.isFree ? 'FREE' : formatRupees(item.price)}
-                        </span>
-                        {!item.isFree && item.mrp > item.price && (
-                          <span className="price-mrp">{formatRupees(item.mrp)}</span>
-                        )}
-                      </div>
-                      <span
-                        className={`access-status-pill ${
-                          isEnrolled
-                            ? 'unlocked'
-                            : isPending
-                            ? 'pending'
-                            : isExpired
-                            ? 'expired'
-                            : 'locked'
-                        }`}
-                      >
-                        {item.isFree ? (
-                          <>
-                            <Unlock size={13} />
-                            Free Access
-                          </>
-                        ) : isEnrolled ? (
-                          <>
-                            <Unlock size={13} />
-                            {enrollStatus.daysLeft ? `${enrollStatus.daysLeft}d Left` : 'Unlocked'}
-                          </>
-                        ) : isPending ? (
-                          <>
-                            <Clock size={13} />
-                            Approval Pending
-                          </>
-                        ) : isExpired ? (
-                          <>
-                            <Clock size={13} />
-                            Expired
-                          </>
-                        ) : (
-                          <>
-                            <Lock size={13} />
-                            Locked
-                          </>
-                        )}
-                      </span>
-                    </div>
-
-                    <div className="course-card-actions">
-                      <button
-                        type="button"
-                        className={`btn ${isEnrolled ? 'btn-saffron' : 'btn-dark-outline'} btn-sm`}
-                        onClick={() => onOpenCourse(course)}
-                      >
-                        <PlayCircle size={15} />
-                        {isEnrolled ? 'Watch Course' : 'View Syllabus'}
-                      </button>
-
-                      {!isEnrolled && !isPending && (
-                        <button
-                          type="button"
-                          className="btn btn-saffron btn-sm"
-                          onClick={() => onBuyCourse(course)}
-                        >
-                          {isExpired ? `Renew ${formatRupees(item.price)}` : `Buy ${formatRupees(item.price)}`}
-                        </button>
+            return (
+              <section key={track.id} className="track-section-card">
+                <div className="track-section-header">
+                  <div>
+                    <div className="track-badge-line">
+                      {track.id === 'COMPETITION' ? (
+                        <Award size={15} />
+                      ) : (
+                        <GraduationCap size={15} />
                       )}
+                      <span>{track.label}</span>
+                      <span className="track-count-pill">{filteredTrackItems.length}</span>
+                    </div>
+                    <p className="track-sub-desc">{track.description}</p>
+                  </div>
+                </div>
+
+                {/* Sub-Category Chips inside this section */}
+                <div className="cat-filter-scroll" role="group" aria-label={`${track.label} Filter`}>
+                  <button
+                    type="button"
+                    className={`cat-chip ${currentSub === 'ALL' ? 'active' : ''}`}
+                    onClick={() => setTrackSubFilter(track.id, 'ALL')}
+                  >
+                    All {track.id === 'COMPETITION' ? 'Exams' : 'Classes'}
+                  </button>
+                  {subList.map((sub) => (
+                    <button
+                      key={sub}
+                      type="button"
+                      className={`cat-chip ${currentSub === sub ? 'active' : ''}`}
+                      onClick={() => setTrackSubFilter(track.id, sub)}
+                    >
+                      {sub}
+                    </button>
+                  ))}
+                </div>
+
+                {filteredTrackItems.length === 0 ? (
+                  <div className="track-empty-box">
+                    <BookOpen size={24} />
+                    <div>
+                      <strong>
+                        {currentSub === 'ALL'
+                          ? `No ${typeFilter === 'all' ? '' : typeFilter + ' '}courses in ${track.label} yet`
+                          : `No courses under "${currentSub}" yet`}
+                      </strong>
+                      <p>
+                        {isAdmin
+                          ? 'Use "Launch / Manage Courses" above to publish a course in this section.'
+                          : 'New courses and free classes for this section are updated regularly by CK Jha Sir.'}
+                      </p>
                     </div>
                   </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
+                ) : (
+                  <div className="paid-courses-grid">
+                    {filteredTrackItems.map((item) => renderCard(item))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
       </div>
 
       {/* Embedded YouTube Player Modal for Standalone Free Videos */}

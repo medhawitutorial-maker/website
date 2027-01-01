@@ -37,7 +37,11 @@ import {
   Pencil,
 } from 'lucide-react';
 import { db, storage } from '../lib/firebase';
-import { COURSE_STREAM_CATEGORIES } from '../data/instituteData';
+import {
+  ACADEMIC_CLASSES,
+  COMPETITIVE_STREAMS,
+  COURSE_TRACKS,
+} from '../data/instituteData';
 import {
   VALIDITY_PRESETS,
   computeExpiryDate,
@@ -62,7 +66,8 @@ export default function AdminPanel({
 
   // Course creation state
   const [courseTitle, setCourseTitle] = useState('');
-  const [courseCategory, setCourseCategory] = useState('ACADEMIC (HINDI MEDIUM)');
+  const [courseTrack, setCourseTrack] = useState('ACADEMIC_HINDI');
+  const [courseSubCat, setCourseSubCat] = useState('Class 6 to 12');
   const [courseType, setCourseType] = useState('paid'); // 'paid' | 'free'
   const [coursePrice, setCoursePrice] = useState('499');
   const [courseMrp, setCourseMrp] = useState('999');
@@ -94,7 +99,8 @@ export default function AdminPanel({
 
   // Free YouTube video state
   const [ytTitle, setYtTitle] = useState('');
-  const [ytCategory, setYtCategory] = useState('ACADEMIC (HINDI MEDIUM)');
+  const [ytTrack, setYtTrack] = useState('ACADEMIC_HINDI');
+  const [ytSubCat, setYtSubCat] = useState('Class 6 to 12');
   const [ytSubject, setYtSubject] = useState('Maths / Science');
   const [ytUrl, setYtUrl] = useState('');
   const [ytDesc, setYtDesc] = useState('');
@@ -221,9 +227,12 @@ export default function AdminPanel({
         thumbnailUrl = await getDownloadURL(tRef);
       }
       const isFreeCourse = courseType === 'free';
+      const trackObj = COURSE_TRACKS.find((t) => t.id === courseTrack);
       const created = await addDoc(collection(db, 'courses'), {
         title: courseTitle.trim(),
-        category: courseCategory,
+        track: courseTrack,
+        subCategory: courseSubCat,
+        category: `${trackObj?.shortLabel || courseTrack} • ${courseSubCat}`,
         isFree: isFreeCourse,
         price: isFreeCourse ? 0 : Number(coursePrice) || 0,
         mrp: isFreeCourse ? 0 : Number(courseMrp) || 0,
@@ -417,10 +426,13 @@ export default function AdminPanel({
     }
     setSavingYt(true);
     try {
+      const trackObj = COURSE_TRACKS.find((t) => t.id === ytTrack);
       await addDoc(collection(db, 'freeVideos'), {
         title: ytTitle.trim(),
-        category: ytCategory,
-        subject: ytSubject.trim() || ytCategory,
+        track: ytTrack,
+        subCategory: ytSubCat,
+        category: `${trackObj?.shortLabel || ytTrack} • ${ytSubCat}`,
+        subject: ytSubject.trim() || ytSubCat,
         youtubeUrl: ytUrl.trim(),
         description: ytDesc.trim(),
         createdAt: serverTimestamp(),
@@ -678,29 +690,52 @@ export default function AdminPanel({
 
                 <div className="form-row">
                   <label>
-                    Stream / Category
+                    Course Section
                     <select
-                      value={courseCategory}
-                      onChange={(e) => setCourseCategory(e.target.value)}
+                      value={courseTrack}
+                      onChange={(e) => {
+                        const nextTrack = e.target.value;
+                        setCourseTrack(nextTrack);
+                        setCourseSubCat(
+                          nextTrack === 'COMPETITION' ? 'SSC' : 'Class 6 to 12'
+                        );
+                      }}
                     >
-                      {COURSE_STREAM_CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
+                      {COURSE_TRACKS.map((tr) => (
+                        <option key={tr.id} value={tr.id}>
+                          {tr.label}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label>
-                    Course Type
+                    {courseTrack === 'COMPETITION' ? 'Exam Stream' : 'Class / Stream'}
                     <select
-                      value={courseType}
-                      onChange={(e) => setCourseType(e.target.value)}
+                      value={courseSubCat}
+                      onChange={(e) => setCourseSubCat(e.target.value)}
                     >
-                      <option value="paid">Paid Course (₹ Price)</option>
-                      <option value="free">Free Course (₹0)</option>
+                      {(courseTrack === 'COMPETITION'
+                        ? COMPETITIVE_STREAMS
+                        : ACADEMIC_CLASSES
+                      ).map((sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 </div>
+
+                <label>
+                  Course Type
+                  <select
+                    value={courseType}
+                    onChange={(e) => setCourseType(e.target.value)}
+                  >
+                    <option value="paid">Paid Course (₹ Price)</option>
+                    <option value="free">Free Course (₹0)</option>
+                  </select>
+                </label>
 
                 {courseType === 'paid' && (
                   <>
@@ -1022,28 +1057,50 @@ export default function AdminPanel({
                 </label>
                 <div className="form-row">
                   <label>
-                    Stream / Category
+                    Section
                     <select
-                      value={ytCategory}
-                      onChange={(e) => setYtCategory(e.target.value)}
+                      value={ytTrack}
+                      onChange={(e) => {
+                        const nextTrack = e.target.value;
+                        setYtTrack(nextTrack);
+                        setYtSubCat(
+                          nextTrack === 'COMPETITION' ? 'SSC' : 'Class 6 to 12'
+                        );
+                      }}
                     >
-                      {COURSE_STREAM_CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
+                      {COURSE_TRACKS.map((tr) => (
+                        <option key={tr.id} value={tr.id}>
+                          {tr.label}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label>
-                    Subject / Class Label
-                    <input
-                      type="text"
-                      placeholder="e.g., Class 10 Maths / SSC GK"
-                      value={ytSubject}
-                      onChange={(e) => setYtSubject(e.target.value)}
-                    />
+                    {ytTrack === 'COMPETITION' ? 'Exam Stream' : 'Class / Stream'}
+                    <select
+                      value={ytSubCat}
+                      onChange={(e) => setYtSubCat(e.target.value)}
+                    >
+                      {(ytTrack === 'COMPETITION'
+                        ? COMPETITIVE_STREAMS
+                        : ACADEMIC_CLASSES
+                      ).map((sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                 </div>
+                <label>
+                  Subject / Topic Label
+                  <input
+                    type="text"
+                    placeholder="e.g., Class 10 Maths / SSC GK"
+                    value={ytSubject}
+                    onChange={(e) => setYtSubject(e.target.value)}
+                  />
+                </label>
                 <label>
                   YouTube Link *
                   <input
