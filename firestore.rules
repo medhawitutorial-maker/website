@@ -50,6 +50,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Coming Soon promo videos & launch posters (public read, admin write)
+    match /comingSoon/{itemId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // Courses catalog (metadata + price + validity)
     match /courses/{courseId} {
       allow read: if resource.data.isPublished == true || isAdmin();

@@ -35,6 +35,8 @@ import {
   ExternalLink,
   CalendarClock,
   Pencil,
+  Megaphone,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { db, storage } from '../lib/firebase';
 import {
@@ -58,6 +60,7 @@ export default function AdminPanel({
   onClose,
   courses,
   freeVideos,
+  comingSoonItems = [],
   paymentSettings,
   onRefreshData,
   onApprovalsChanged,
@@ -108,6 +111,19 @@ export default function AdminPanel({
   const [ytUrl, setYtUrl] = useState('');
   const [ytDesc, setYtDesc] = useState('');
   const [savingYt, setSavingYt] = useState(false);
+
+  // Coming Soon Launch (Poster / Video) state
+  const [csTitle, setCsTitle] = useState('');
+  const [csBadge, setCsBadge] = useState('COMING SOON');
+  const [csTarget, setCsTarget] = useState('Academic & Competition');
+  const [csLaunchDate, setCsLaunchDate] = useState('');
+  const [csDesc, setCsDesc] = useState('');
+  const [csMediaType, setCsMediaType] = useState('poster'); // 'poster' | 'video' | 'youtube'
+  const [csPosterFile, setCsPosterFile] = useState(null);
+  const [csVideoFile, setCsVideoFile] = useState(null);
+  const [csYoutubeUrl, setCsYoutubeUrl] = useState('');
+  const [csUploadPct, setCsUploadPct] = useState(0);
+  const [savingCs, setSavingCs] = useState(false);
 
   // Approvals, Enrolled Students & Manual Unlock state
   const [requests, setRequests] = useState([]);
@@ -509,6 +525,99 @@ export default function AdminPanel({
     }
   };
 
+  const handlePublishComingSoon = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setStatusMsg('');
+    if (!csTitle.trim()) {
+      setErrorMsg('Please enter a title for the Coming Soon launch.');
+      return;
+    }
+    if (csMediaType === 'poster' && !csPosterFile) {
+      setErrorMsg('Please select a Launch Poster image to upload.');
+      return;
+    }
+    if (csMediaType === 'video' && !csVideoFile) {
+      setErrorMsg('Please select a Coming Soon video file (.mp4 / .mov / .webm).');
+      return;
+    }
+    if (csMediaType === 'youtube' && !extractYouTubeId(csYoutubeUrl)) {
+      setErrorMsg('Please enter a valid YouTube promo video link.');
+      return;
+    }
+
+    setSavingCs(true);
+    setCsUploadPct(0);
+    try {
+      let posterUrl = '';
+      let videoUrl = '';
+
+      if (csPosterFile) {
+        const cleanPoster = csPosterFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const pRef = ref(storage, `coming-soon/posters/${Date.now()}_${cleanPoster}`);
+        await uploadBytes(pRef, csPosterFile);
+        posterUrl = await getDownloadURL(pRef);
+      }
+
+      if (csMediaType === 'video' && csVideoFile) {
+        const cleanVideo = csVideoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const vRef = ref(storage, `coming-soon/videos/${Date.now()}_${cleanVideo}`);
+        await new Promise((resolve, reject) => {
+          const task = uploadBytesResumable(vRef, csVideoFile);
+          task.on(
+            'state_changed',
+            (snap) => {
+              const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+              setCsUploadPct(pct);
+            },
+            reject,
+            resolve
+          );
+        });
+        videoUrl = await getDownloadURL(vRef);
+      }
+
+      await addDoc(collection(db, 'comingSoon'), {
+        title: csTitle.trim(),
+        badge: csBadge.trim() || 'COMING SOON',
+        targetLabel: csTarget.trim(),
+        launchDate: csLaunchDate.trim(),
+        description: csDesc.trim(),
+        mediaType: csMediaType,
+        posterUrl,
+        videoUrl,
+        youtubeUrl: csMediaType === 'youtube' ? csYoutubeUrl.trim() : '',
+        createdAt: serverTimestamp(),
+      });
+
+      setCsTitle('');
+      setCsLaunchDate('');
+      setCsDesc('');
+      setCsPosterFile(null);
+      setCsVideoFile(null);
+      setCsYoutubeUrl('');
+      setCsUploadPct(0);
+      setFileResetKey((k) => k + 1);
+      notify('Coming Soon launch published to Home Page!');
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not publish Coming Soon item.');
+    } finally {
+      setSavingCs(false);
+    }
+  };
+
+  const handleDeleteComingSoon = async (id) => {
+    if (!window.confirm('Remove this Coming Soon item from the Home page?')) return;
+    try {
+      await deleteDoc(doc(db, 'comingSoon', id));
+      notify('Coming Soon launch removed from Home Page.');
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Delete failed.');
+    }
+  };
+
   const getCourseValidityDays = (courseId, fallbackDays) => {
     const found = courses.find((c) => c.id === courseId);
     if (found && found.validityDays !== undefined) return Number(found.validityDays) || 0;
@@ -729,6 +838,13 @@ export default function AdminPanel({
               onClick={() => setTab('free')}
             >
               <Youtube size={14} /> Free YouTube
+            </button>
+            <button
+              type="button"
+              className={`mock-tab ${tab === 'comingsoon' ? 'active' : ''}`}
+              onClick={() => setTab('comingsoon')}
+            >
+              <Megaphone size={14} /> Coming Soon
             </button>
             <button
               type="button"
@@ -1251,6 +1367,188 @@ export default function AdminPanel({
                     </button>
                   </div>
                 ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2B: COMING SOON LAUNCH POSTERS & PROMO VIDEOS */}
+        {tab === 'comingsoon' && (
+          <div className="admin-two-col">
+            <div className="admin-panel-box">
+              <h4><Megaphone size={16} /> Publish Coming Soon Video / Poster (Shows on Home)</h4>
+              <form onSubmit={handlePublishComingSoon} className="admin-form">
+                <label>
+                  Launch Title *
+                  <input
+                    type="text"
+                    placeholder="e.g., Class 10 Mission Board 2027 Batch Starting Soon!"
+                    value={csTitle}
+                    onChange={(e) => setCsTitle(e.target.value)}
+                  />
+                </label>
+
+                <div className="form-row">
+                  <label>
+                    Badge Label
+                    <input
+                      type="text"
+                      placeholder="COMING SOON"
+                      value={csBadge}
+                      onChange={(e) => setCsBadge(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Launch Date / Timing
+                    <input
+                      type="text"
+                      placeholder="e.g., Launching 10 Jan • 4 PM"
+                      value={csLaunchDate}
+                      onChange={(e) => setCsLaunchDate(e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                <label>
+                  Target Class / Exam
+                  <input
+                    type="text"
+                    placeholder="e.g., Academic (Hindi Medium) • Class 10 / SSC"
+                    value={csTarget}
+                    onChange={(e) => setCsTarget(e.target.value)}
+                  />
+                </label>
+
+                <div className="lesson-mode-switch">
+                  <button
+                    type="button"
+                    className={`mock-tab ${csMediaType === 'poster' ? 'active' : ''}`}
+                    onClick={() => setCsMediaType('poster')}
+                  >
+                    <ImageIcon size={14} /> Launch Poster
+                  </button>
+                  <button
+                    type="button"
+                    className={`mock-tab ${csMediaType === 'video' ? 'active' : ''}`}
+                    onClick={() => setCsMediaType('video')}
+                  >
+                    <Upload size={14} /> Upload Promo Video
+                  </button>
+                  <button
+                    type="button"
+                    className={`mock-tab ${csMediaType === 'youtube' ? 'active' : ''}`}
+                    onClick={() => setCsMediaType('youtube')}
+                  >
+                    <Youtube size={14} /> YouTube Promo
+                  </button>
+                </div>
+
+                {csMediaType === 'poster' && (
+                  <label>
+                    Upload Launch Poster Image (JPG / PNG / WebP) *
+                    <input
+                      key={`cs-poster-${fileResetKey}`}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => setCsPosterFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+                )}
+
+                {csMediaType === 'video' && (
+                  <>
+                    <label>
+                      Upload Coming Soon Video (.mp4 / .mov / .webm) *
+                      <input
+                        key={`cs-vid-${fileResetKey}`}
+                        type="file"
+                        accept="video/*"
+                        onChange={(e) => setCsVideoFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                    <label>
+                      Video Cover Poster (Optional thumbnail image)
+                      <input
+                        key={`cs-vposter-${fileResetKey}`}
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => setCsPosterFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                  </>
+                )}
+
+                {csMediaType === 'youtube' && (
+                  <label>
+                    YouTube Promo / Trailer Video Link *
+                    <input
+                      type="url"
+                      placeholder="https://youtu.be/... or youtube.com/watch?v=..."
+                      value={csYoutubeUrl}
+                      onChange={(e) => setCsYoutubeUrl(e.target.value)}
+                    />
+                  </label>
+                )}
+
+                {savingCs && csMediaType === 'video' && (
+                  <div className="upload-progress-box">
+                    <div className="mock-progress-bar">
+                      <div className="mock-progress-fill" style={{ width: `${csUploadPct}%` }} />
+                    </div>
+                    <span>Uploading Coming Soon video: {csUploadPct}%</span>
+                  </div>
+                )}
+
+                <label>
+                  Short Announcement Details (Optional)
+                  <textarea
+                    rows={2}
+                    placeholder="Highlights, early-bird offer, subjects covered..."
+                    value={csDesc}
+                    onChange={(e) => setCsDesc(e.target.value)}
+                  />
+                </label>
+
+                <button type="submit" className="btn btn-saffron" disabled={savingCs}>
+                  {savingCs ? 'Publishing to Home Page...' : 'Publish to Home Page'}
+                </button>
+              </form>
+            </div>
+
+            <div className="admin-panel-box">
+              <h4>Published on Home Page ({comingSoonItems.length})</h4>
+              <div className="admin-list-block">
+                {comingSoonItems.length === 0 ? (
+                  <p className="muted-p">
+                    No Coming Soon videos or posters published yet. Publish one on the left and it
+                    will immediately appear on the Home page.
+                  </p>
+                ) : (
+                  comingSoonItems.map((item) => (
+                    <div key={item.id} className="admin-list-row">
+                      <div className="row-info">
+                        <strong>{item.title}</strong>
+                        <span>
+                          {item.badge || 'COMING SOON'} •{' '}
+                          {item.mediaType === 'video'
+                            ? 'Uploaded Video'
+                            : item.mediaType === 'youtube'
+                            ? 'YouTube Promo'
+                            : 'Launch Poster'}
+                          {item.launchDate ? ` • ${item.launchDate}` : ''}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="icon-danger-btn"
+                        onClick={() => handleDeleteComingSoon(item.id)}
+                        aria-label="Delete coming soon item"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>

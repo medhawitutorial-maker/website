@@ -30,9 +30,10 @@ import {
   Upload,
   Youtube,
   Settings,
+  Play,
 } from 'lucide-react';
 import { auth, db, isAdminUser } from './lib/firebase';
-import { getEnrollmentStatus } from './lib/mediaUtils';
+import { getEnrollmentStatus, getYouTubeEmbedUrl, getYouTubeThumbnail } from './lib/mediaUtils';
 import MtLogo from './components/MtLogo';
 import MockPracticeWidget from './components/MockPracticeWidget';
 import AuthModal from './components/AuthModal';
@@ -109,6 +110,8 @@ export default function App() {
 
   const [courses, setCourses] = useState([]);
   const [freeVideos, setFreeVideos] = useState([]);
+  const [comingSoonItems, setComingSoonItems] = useState([]);
+  const [playingSoonId, setPlayingSoonId] = useState(null);
   const [paymentSettings, setPaymentSettings] = useState(null);
   const [enrollmentsMap, setEnrollmentsMap] = useState({});
   const [pendingCourseIds, setPendingCourseIds] = useState(new Set());
@@ -131,10 +134,11 @@ export default function App() {
 
   const loadCatalog = useCallback(async () => {
     try {
-      const [cSnap, fSnap, pSnap] = await Promise.all([
+      const [cSnap, fSnap, pSnap, csSnap] = await Promise.all([
         getDocs(query(collection(db, 'courses'), where('isPublished', '==', true))),
         getDocs(collection(db, 'freeVideos')),
         getDoc(doc(db, 'settings', 'payment')),
+        getDocs(collection(db, 'comingSoon')),
       ]);
       const cList = cSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
@@ -142,8 +146,12 @@ export default function App() {
       const fList = fSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      const csList = csSnap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
       setCourses(cList);
       setFreeVideos(fList);
+      setComingSoonItems(csList);
       if (pSnap.exists()) setPaymentSettings(pSnap.data());
     } catch {
       // Firestore rules or empty collection fallback
@@ -586,6 +594,13 @@ export default function App() {
               </button>
               <button
                 type="button"
+                className="admin-qbtn"
+                onClick={() => openAdminTab('comingsoon')}
+              >
+                <Megaphone size={14} /> Coming Soon
+              </button>
+              <button
+                type="button"
                 className={`admin-qbtn ${pendingApprovalsCount > 0 ? 'alert' : ''}`}
                 onClick={() => openAdminTab('approvals')}
               >
@@ -775,6 +790,158 @@ export default function App() {
             ))}
           </div>
         </div>
+
+        {/* COMING SOON LAUNCH POSTERS & PROMO VIDEOS (ADMIN CONTROLLED) */}
+        {(comingSoonItems.length > 0 || isAdmin) && (
+          <section id="coming-soon" className="section">
+            <div className="container">
+              <div className="section-head center">
+                <span className="section-tag gold">
+                  <Sparkles size={13} />
+                  Upcoming Launches &amp; Announcements
+                </span>
+                <h2>Coming Soon at Medhawi Tutorial</h2>
+                <p>
+                  Watch upcoming batch trailers, new course launch posters, and special announcements
+                  from CK Jha Sir.
+                </p>
+              </div>
+
+              {comingSoonItems.length === 0 ? (
+                <div className="empty-lms-card">
+                  <Megaphone size={32} />
+                  <h4>No Coming Soon Video or Poster Published Yet</h4>
+                  <p>
+                    Only you (Admin) see this box right now. Publish a launch poster or promo video
+                    and it will immediately appear here on the Home page for all students.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-saffron btn-sm"
+                    onClick={() => openAdminTab('comingsoon')}
+                  >
+                    <Megaphone size={15} /> Publish Coming Soon Launch
+                  </button>
+                </div>
+              ) : (
+                <div className="coming-soon-grid">
+                  {comingSoonItems.map((item) => {
+                    const ytEmbed =
+                      item.mediaType === 'youtube' && item.youtubeUrl
+                        ? getYouTubeEmbedUrl(item.youtubeUrl)
+                        : '';
+                    const ytThumb =
+                      item.mediaType === 'youtube' && item.youtubeUrl
+                        ? getYouTubeThumbnail(item.youtubeUrl)
+                        : '';
+                    const isPlayingYt = playingSoonId === item.id;
+
+                    return (
+                      <article key={item.id} className="coming-soon-card">
+                        <div className="coming-soon-media">
+                          {item.mediaType === 'video' && item.videoUrl ? (
+                            <video
+                              src={item.videoUrl}
+                              poster={item.posterUrl || undefined}
+                              controls
+                              playsInline
+                              preload="metadata"
+                              className="coming-soon-video"
+                            />
+                          ) : item.mediaType === 'youtube' && ytEmbed ? (
+                            isPlayingYt ? (
+                              <div className="responsive-embed-wrap coming-soon-embed">
+                                <iframe
+                                  src={ytEmbed}
+                                  title={item.title}
+                                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                  allowFullScreen
+                                />
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="video-thumb-btn"
+                                onClick={() => setPlayingSoonId(item.id)}
+                                aria-label={`Play ${item.title}`}
+                              >
+                                {ytThumb ? (
+                                  <img src={ytThumb} alt={item.title} loading="lazy" />
+                                ) : (
+                                  <div className="thumb-fallback">
+                                    <Youtube size={36} />
+                                  </div>
+                                )}
+                                <div className="thumb-play-overlay">
+                                  <span className="play-circle">
+                                    <Play size={22} fill="currentColor" />
+                                  </span>
+                                </div>
+                              </button>
+                            )
+                          ) : item.posterUrl ? (
+                            <button
+                              type="button"
+                              className="banner-zoom-card coming-soon-poster-btn"
+                              onClick={() =>
+                                setModalImage({
+                                  src: item.posterUrl,
+                                  alt: item.title,
+                                })
+                              }
+                            >
+                              <img src={item.posterUrl} alt={item.title} loading="lazy" />
+                              <span className="zoom-chip">
+                                <ZoomIn size={14} />
+                                Tap to Zoom Poster
+                              </span>
+                            </button>
+                          ) : null}
+
+                          <span className="coming-soon-badge">
+                            {item.badge || 'COMING SOON'}
+                          </span>
+                        </div>
+
+                        <div className="coming-soon-body">
+                          {(item.targetLabel || item.launchDate) && (
+                            <div className="coming-soon-meta">
+                              {item.targetLabel && <span>{item.targetLabel}</span>}
+                              {item.launchDate && (
+                                <span className="soon-date-pill">
+                                  <Clock size={12} /> {item.launchDate}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          <h3>{item.title}</h3>
+                          {item.description && <p>{item.description}</p>}
+
+                          <div className="coming-soon-actions">
+                            <button
+                              type="button"
+                              className="btn btn-saffron btn-sm"
+                              onClick={() =>
+                                scrollToAdmissionWith({
+                                  mode: `Enquiry: ${item.title}`,
+                                  message: `Interested in upcoming launch: ${item.title}`,
+                                })
+                              }
+                            >
+                              Notify / Register Interest
+                              <ArrowRight size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         {/* FREE SUNDAY TEST SERIES (निःशुल्क टेस्ट सीरीज) */}
         <section id="sunday-test" className="section">
@@ -1344,6 +1511,7 @@ export default function App() {
         onClose={() => setAdminOpen(false)}
         courses={courses}
         freeVideos={freeVideos}
+        comingSoonItems={comingSoonItems}
         paymentSettings={paymentSettings}
         onRefreshData={loadCatalog}
         onApprovalsChanged={() => loadAdminPendingCount(user)}
