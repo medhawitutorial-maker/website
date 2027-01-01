@@ -39,6 +39,7 @@ import MockPracticeWidget from './components/MockPracticeWidget';
 import AuthModal from './components/AuthModal';
 import CoursesSection from './components/CoursesSection';
 import CoursePlayerModal from './components/CoursePlayerModal';
+import TestPlayerModal from './components/TestPlayerModal';
 import CheckoutModal from './components/CheckoutModal';
 import AdminPanel from './components/AdminPanel';
 import {
@@ -588,6 +589,13 @@ export default function App() {
               <button
                 type="button"
                 className="admin-qbtn"
+                onClick={() => openAdminTab('tests')}
+              >
+                <ClipboardCheck size={14} /> Test Series
+              </button>
+              <button
+                type="button"
+                className="admin-qbtn"
                 onClick={() => openAdminTab('free')}
               >
                 <Youtube size={14} /> Add Free YouTube
@@ -637,7 +645,7 @@ export default function App() {
             isAdmin={isAdmin}
             onOpenCourse={(course) => setActiveCourse(course)}
             onBuyCourse={handleBuyCourse}
-            onOpenAdmin={() => openAdminTab('courses')}
+            onOpenAdmin={(targetTab) => openAdminTab(targetTab || 'courses')}
             onBackHome={() => navigatePage('home')}
           />
         ) : (
@@ -781,9 +789,9 @@ export default function App() {
               <div key={dup} className="exam-marquee-items">
                 <span>★ COMPETITION &amp; ACADEMIC CLASSES ★</span>
                 <span>BY CK JHA SIR • BAGHWA</span>
-                <span>ACADEMIC (HINDI MEDIUM • CLASS 6–12 &amp; ARTS/SCIENCE)</span>
-                <span>ACADEMIC (ENGLISH MEDIUM • CLASS 6–12 &amp; ARTS/SCIENCE)</span>
-                <span>SSC • BANK • RAILWAY • DEFENCE • STATE EXAMS</span>
+                <span>ACADEMIC HINDI MEDIUM (CLASS 6, 7, 8, 9, 10, 11 &amp; 12 + TEST SERIES)</span>
+                <span>ACADEMIC ENGLISH MEDIUM (CLASS 6, 7, 8, 9, 10, 11 &amp; 12 + TEST SERIES)</span>
+                <span>SSC • BANK • RAILWAY • DEFENCE • STATE EXAMS + TEST SERIES</span>
                 <span>FREE &amp; PAID COURSES • UPI QR SCREENSHOT UNLOCK</span>
                 <span>FREE SUNDAY TEST SERIES • 10 AM – 12 PM</span>
               </div>
@@ -1297,10 +1305,10 @@ export default function App() {
                       onChange={(e) => setFormData({ ...formData, exam: e.target.value })}
                     >
                       <option value="ACADEMIC (HINDI MEDIUM)">
-                        ACADEMIC (HINDI MEDIUM • Class 6–12)
+                        ACADEMIC (HINDI MEDIUM • Class 6, 7, 8, 9, 10, 11 &amp; 12)
                       </option>
                       <option value="ACADEMIC (ENGLISH MEDIUM)">
-                        ACADEMIC (ENGLISH MEDIUM • CBSE/Board)
+                        ACADEMIC (ENGLISH MEDIUM • Class 6, 7, 8, 9, 10, 11 &amp; 12)
                       </option>
                       <option value="SSC">SSC (CGL / CHSL / MTS / GD)</option>
                       <option value="BANK">BANK (IBPS / SBI / RRB)</option>
@@ -1481,16 +1489,36 @@ export default function App() {
           : { active: false, expired: false, expiresDate: null };
         const activeIsFree =
           activeCourse && (activeCourse.isFree || Number(activeCourse.price) === 0);
+        const enrolledNow = Boolean(
+          activeCourse && (activeIsFree || isAdmin || activeEnrollStatus.active)
+        );
+        const expiredNow = Boolean(
+          activeCourse && !activeIsFree && !isAdmin && activeEnrollStatus.expired
+        );
+        const pendingNow = Boolean(activeCourse && pendingCourseIds.has(activeCourse.id));
+
+        if (activeCourse?.contentType === 'test') {
+          return (
+            <TestPlayerModal
+              testSeries={activeCourse}
+              isEnrolled={enrolledNow}
+              isExpired={expiredNow}
+              expiresDate={activeEnrollStatus.expiresDate}
+              isPending={pendingNow}
+              onClose={() => setActiveCourse(null)}
+              onBuyCourse={handleBuyCourse}
+            />
+          );
+        }
+
         return (
           <CoursePlayerModal
             course={activeCourse}
             user={user}
-            isEnrolled={Boolean(
-              activeCourse && (activeIsFree || isAdmin || activeEnrollStatus.active)
-            )}
-            isExpired={Boolean(activeCourse && !activeIsFree && !isAdmin && activeEnrollStatus.expired)}
+            isEnrolled={enrolledNow}
+            isExpired={expiredNow}
             expiresDate={activeEnrollStatus.expiresDate}
-            isPending={Boolean(activeCourse && pendingCourseIds.has(activeCourse.id))}
+            isPending={pendingNow}
             onClose={() => setActiveCourse(null)}
             onBuyCourse={handleBuyCourse}
           />

@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   GraduationCap,
   Award,
+  ClipboardCheck,
 } from 'lucide-react';
 import {
   ACADEMIC_CLASSES,
@@ -32,9 +33,9 @@ import {
 } from '../lib/mediaUtils';
 
 const TYPE_FILTERS = [
-  { id: 'all', label: 'All Courses' },
-  { id: 'free', label: 'Free Courses' },
-  { id: 'paid', label: 'Paid Courses' },
+  { id: 'all', label: 'All (Free & Paid)' },
+  { id: 'free', label: 'Free Courses & Tests' },
+  { id: 'paid', label: 'Paid Courses & Tests' },
 ];
 
 export default function CoursesSection({
@@ -63,9 +64,10 @@ export default function CoursesSection({
       const isFreeCourse = Boolean(c.isFree) || priceNum === 0;
       const track = resolveCourseTrack(c);
       const subCategory = resolveCourseSubCategory(c, track);
+      const isTestSeries = c.contentType === 'test';
       return {
-        kind: 'course',
-        id: `course_${c.id}`,
+        kind: isTestSeries ? 'test' : 'course',
+        id: `${isTestSeries ? 'test' : 'course'}_${c.id}`,
         raw: c,
         title: c.title || '',
         description: c.description || '',
@@ -76,6 +78,8 @@ export default function CoursesSection({
         price: priceNum,
         mrp: Number(c.mrp) || 0,
         validityDays: c.validityDays ?? 0,
+        questionCount: Number(c.questionCount) || 0,
+        durationMinutes: Number(c.durationMinutes) || 0,
         thumbnailUrl: c.thumbnailUrl || '',
         createdSec: c.createdAt?.seconds || 0,
       };
@@ -182,6 +186,7 @@ export default function CoursesSection({
     }
 
     const course = item.raw;
+    const isTestItem = item.kind === 'test';
     const enrollStatus = getEnrollmentStatus(enrollmentsMap[course.id]);
     const isEnrolled = item.isFree || isAdmin || enrollStatus.active;
     const isExpired = !item.isFree && !isAdmin && enrollStatus.expired;
@@ -194,20 +199,32 @@ export default function CoursesSection({
     return (
       <article
         key={item.id}
-        className={`paid-course-card ${item.isFree ? 'is-free-card' : ''}`}
+        className={`paid-course-card ${item.isFree ? 'is-free-card' : ''} ${
+          isTestItem ? 'is-test-card' : ''
+        }`}
       >
-        <div className="course-thumb-wrap" onClick={() => onOpenCourse(course)}>
+        <div
+          className="course-thumb-wrap"
+          onClick={() => onOpenCourse(course)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => e.key === 'Enter' && onOpenCourse(course)}
+        >
           {item.thumbnailUrl ? (
             <img src={item.thumbnailUrl} alt={course.title} loading="lazy" />
           ) : (
             <div className="course-thumb-placeholder">
-              <PlayCircle size={40} />
-              <span>{item.categoryLabel}</span>
+              {isTestItem ? <ClipboardCheck size={40} /> : <PlayCircle size={40} />}
+              <span>{isTestItem ? `TEST SERIES • ${item.categoryLabel}` : item.categoryLabel}</span>
             </div>
           )}
-          <span className="course-cat-pill">{item.categoryLabel}</span>
+          <span className="course-cat-pill">
+            {isTestItem ? `Test • ${item.categoryLabel}` : item.categoryLabel}
+          </span>
           {item.isFree ? (
-            <span className="free-badge-pill right-top">FREE COURSE</span>
+            <span className="free-badge-pill right-top">
+              {isTestItem ? 'FREE TEST' : 'FREE COURSE'}
+            </span>
           ) : (
             discountPct > 0 && (
               <span className="course-discount-pill">{discountPct}% OFF</span>
@@ -218,6 +235,13 @@ export default function CoursesSection({
         <div className="course-card-body">
           <h3>{course.title}</h3>
           <p>{course.description}</p>
+
+          {isTestItem && (item.questionCount > 0 || item.durationMinutes > 0) && (
+            <div className="test-meta-strip">
+              {item.questionCount > 0 && <span>{item.questionCount} Questions</span>}
+              {item.durationMinutes > 0 && <span>{item.durationMinutes} Mins</span>}
+            </div>
+          )}
 
           {!item.isFree && (
             <div className="course-validity-line">
@@ -285,8 +309,14 @@ export default function CoursesSection({
               className={`btn ${isEnrolled ? 'btn-saffron' : 'btn-dark-outline'} btn-sm`}
               onClick={() => onOpenCourse(course)}
             >
-              <PlayCircle size={15} />
-              {isEnrolled ? 'Watch Course' : 'View Syllabus'}
+              {isTestItem ? <ClipboardCheck size={15} /> : <PlayCircle size={15} />}
+              {isTestItem
+                ? isEnrolled
+                  ? 'Start Test'
+                  : 'View Test Info'
+                : isEnrolled
+                ? 'Watch Course'
+                : 'View Syllabus'}
             </button>
 
             {!isEnrolled && !isPending && (
@@ -317,23 +347,37 @@ export default function CoursesSection({
           </button>
 
           {isAdmin && (
-            <button type="button" className="btn btn-saffron btn-sm" onClick={onOpenAdmin}>
-              <Sparkles size={14} />
-              <span>Launch / Manage Courses</span>
-            </button>
+            <div className="upi-btn-row">
+              <button
+                type="button"
+                className="btn btn-saffron btn-sm"
+                onClick={() => onOpenAdmin('courses')}
+              >
+                <Sparkles size={14} />
+                <span>Launch Courses</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-dark-outline btn-sm"
+                onClick={() => onOpenAdmin('tests')}
+              >
+                <ClipboardCheck size={14} />
+                <span>Launch Test Series</span>
+              </button>
+            </div>
           )}
         </div>
 
         <div className="section-head center courses-page-head">
           <span className="section-tag gold">
             <ShoppingBag size={13} />
-            Courses Library
+            Courses &amp; Test Series Library
           </span>
-          <h1>Academic &amp; Competitive Exam Courses</h1>
+          <h1>Academic &amp; Competitive Courses &amp; Test Series</h1>
           <p>
-            Choose <strong>Free Courses</strong> or <strong>Paid Courses</strong> organized by{' '}
-            <strong>Academic (Hindi Medium)</strong>, <strong>Academic (English Medium)</strong>,
-            and <strong>Competitive Exams</strong>.
+            Choose <strong>Free</strong> or <strong>Paid</strong> courses &amp; test series for
+            every class separately under <strong>Academic (Hindi Medium)</strong>,{' '}
+            <strong>Academic (English Medium)</strong>, and <strong>Competitive Exams</strong>.
           </p>
         </div>
 
@@ -394,11 +438,10 @@ export default function CoursesSection({
             const trackItems = priceFilteredItems.filter((item) => item.track === track.id);
             const filteredTrackItems = trackItems.filter((item) => {
               if (currentSub === 'ALL') return true;
-              if (currentSub === 'Class 6 to 12') {
-                return item.subCategory.startsWith('Class ');
-              }
               return item.subCategory === currentSub;
             });
+            const videoCoursesList = filteredTrackItems.filter((item) => item.kind !== 'test');
+            const testSeriesList = filteredTrackItems.filter((item) => item.kind === 'test');
 
             return (
               <section key={track.id} className="track-section-card">
@@ -417,7 +460,7 @@ export default function CoursesSection({
                   </div>
                 </div>
 
-                {/* Sub-Category Chips inside this section */}
+                {/* Sub-Category Chips inside this section (every class separately) */}
                 <div className="cat-filter-scroll" role="group" aria-label={`${track.label} Filter`}>
                   <button
                     type="button"
@@ -438,27 +481,70 @@ export default function CoursesSection({
                   ))}
                 </div>
 
-                {filteredTrackItems.length === 0 ? (
+                {/* 1. Video Courses & Free Classes */}
+                {videoCoursesList.length === 0 ? (
                   <div className="track-empty-box">
                     <BookOpen size={24} />
                     <div>
                       <strong>
                         {currentSub === 'ALL'
-                          ? `No ${typeFilter === 'all' ? '' : typeFilter + ' '}courses in ${track.label} yet`
-                          : `No courses under "${currentSub}" yet`}
+                          ? `No ${typeFilter === 'all' ? '' : typeFilter + ' '}video courses in ${track.label} yet`
+                          : `No video courses under "${currentSub}" yet`}
                       </strong>
                       <p>
                         {isAdmin
-                          ? 'Use "Launch / Manage Courses" above to publish a course in this section.'
-                          : 'New courses and free classes for this section are updated regularly by CK Jha Sir.'}
+                          ? 'Use "Launch Courses" above to publish a course in this class/section.'
+                          : 'New classes and free lectures for this section are updated regularly by CK Jha Sir.'}
                       </p>
                     </div>
                   </div>
                 ) : (
                   <div className="paid-courses-grid">
-                    {filteredTrackItems.map((item) => renderCard(item))}
+                    {videoCoursesList.map((item) => renderCard(item))}
                   </div>
                 )}
+
+                {/* 2. Dedicated Test Series Sub-Section inside this Section */}
+                <div className="track-test-subsection">
+                  <div className="track-test-head">
+                    <div className="track-test-title">
+                      <ClipboardCheck size={16} />
+                      <span>{track.label} — Test Series</span>
+                      <span className="track-count-pill">{testSeriesList.length}</span>
+                    </div>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className="dark-pill-btn"
+                        onClick={() => onOpenAdmin('tests')}
+                      >
+                        + Add Test Series
+                      </button>
+                    )}
+                  </div>
+
+                  {testSeriesList.length === 0 ? (
+                    <div className="track-empty-box is-test-empty">
+                      <ClipboardCheck size={22} />
+                      <div>
+                        <strong>
+                          {currentSub === 'ALL'
+                            ? `No ${track.shortLabel} test series published yet`
+                            : `No test series under "${currentSub}" yet`}
+                        </strong>
+                        <p>
+                          {isAdmin
+                            ? 'Click "+ Add Test Series" to launch a Free/Paid Test Series and upload MCQ questions or PDF papers.'
+                            : 'Paid and free MCQ test series for this section will appear here once published by CK Jha Sir.'}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="paid-courses-grid">
+                      {testSeriesList.map((item) => renderCard(item))}
+                    </div>
+                  )}
+                </div>
               </section>
             );
           })}

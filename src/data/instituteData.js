@@ -19,31 +19,34 @@ export const COURSE_TRACKS = [
     id: 'ACADEMIC_HINDI',
     label: 'Academic (Hindi Medium)',
     shortLabel: 'Hindi Medium',
-    description: 'बिहार बोर्ड एवं राज्य बोर्ड — कक्षा 6 से 12, Class 11 & 12 (Science & Arts)',
+    description:
+      'बिहार बोर्ड एवं राज्य बोर्ड — Class 6, 7, 8, 9, 10, Class 11 & 12 (Science & Arts) + Test Series',
   },
   {
     id: 'ACADEMIC_ENGLISH',
     label: 'Academic (English Medium)',
     shortLabel: 'English Medium',
-    description: 'CBSE / ICSE / Board — Class 6 to 12, Class 11 & 12 (Science & Arts)',
+    description:
+      'CBSE / ICSE / Board — Class 6, 7, 8, 9, 10, Class 11 & 12 (Science & Arts) + Test Series',
   },
   {
     id: 'COMPETITION',
     label: 'Competitive Exams',
     shortLabel: 'Competitive',
-    description: 'SSC, Banking, Railway, Defence, State Exams & Other Competitive Exams',
+    description: 'SSC, Banking, Railway, Defence, State Exams & Competitive Test Series',
   },
 ];
 
 export const ACADEMIC_CLASSES = [
-  'Class 6 to 12',
   'Class 6',
   'Class 7',
   'Class 8',
   'Class 9',
   'Class 10',
-  'Class 11 & 12 (Science)',
-  'Class 11 & 12 (Arts)',
+  'Class 11 (Science)',
+  'Class 11 (Arts)',
+  'Class 12 (Science)',
+  'Class 12 (Arts)',
 ];
 
 export const COMPETITIVE_STREAMS = [
@@ -68,13 +71,19 @@ export function resolveCourseTrack(item) {
 }
 
 export function resolveCourseSubCategory(item, track) {
-  if (item?.subCategory) return item.subCategory;
+  if (item?.subCategory) {
+    if (item.subCategory === 'Class 6 to 12') return 'Class 10';
+    if (item.subCategory === 'Class 11 & 12 (Science)') return 'Class 12 (Science)';
+    if (item.subCategory === 'Class 11 & 12 (Arts)') return 'Class 12 (Arts)';
+    return item.subCategory;
+  }
   const cat = (item?.category || '').toUpperCase();
   if (track === 'COMPETITION') {
     const match = COMPETITIVE_STREAMS.find((s) => cat.includes(s));
     return match || 'SSC';
   }
-  return 'Class 6 to 12';
+  const clsMatch = ACADEMIC_CLASSES.find((cls) => cat.includes(cls.toUpperCase()));
+  return clsMatch || 'Class 10';
 }
 
 export const SUNDAY_TEST_SERIES = {

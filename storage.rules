@@ -27,8 +27,13 @@ service firebase.storage {
       allow list, write: if isAdmin();
     }
 
-    // Course PDF notes
+    // Course PDF notes & Question Paper PDFs
     match /course-notes/{courseId}/{allPaths=**} {
+      allow get: if isSignedIn();
+      allow list, write: if isAdmin();
+    }
+
+    match /test-papers/{courseId}/{allPaths=**} {
       allow get: if isSignedIn();
       allow list, write: if isAdmin();
     }

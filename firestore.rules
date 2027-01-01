@@ -78,6 +78,12 @@ service cloud.firestore {
           allow write: if isAdmin();
         }
       }
+
+      // Locked MCQ Test Questions for Test Series (free, active enrolled, or admin)
+      match /questions/{questionId} {
+        allow read: if isAdmin() || isFreeCourse(courseId) || isEnrolled(courseId);
+        allow write: if isAdmin();
+      }
     }
 
     // Manual UPI payment verification requests

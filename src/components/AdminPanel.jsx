@@ -39,6 +39,7 @@ import {
   Pencil,
   Megaphone,
   Image as ImageIcon,
+  ClipboardCheck,
 } from 'lucide-react';
 import { db, storage } from '../lib/firebase';
 import {
@@ -75,7 +76,7 @@ export default function AdminPanel({
   // Course creation state
   const [courseTitle, setCourseTitle] = useState('');
   const [courseTrack, setCourseTrack] = useState('ACADEMIC_HINDI');
-  const [courseSubCat, setCourseSubCat] = useState('Class 6 to 12');
+  const [courseSubCat, setCourseSubCat] = useState('Class 6');
   const [courseType, setCourseType] = useState('paid'); // 'paid' | 'free'
   const [coursePrice, setCoursePrice] = useState('499');
   const [courseMrp, setCourseMrp] = useState('999');
@@ -110,11 +111,45 @@ export default function AdminPanel({
   // Free YouTube video state
   const [ytTitle, setYtTitle] = useState('');
   const [ytTrack, setYtTrack] = useState('ACADEMIC_HINDI');
-  const [ytSubCat, setYtSubCat] = useState('Class 6 to 12');
+  const [ytSubCat, setYtSubCat] = useState('Class 6');
   const [ytSubject, setYtSubject] = useState('Maths / Science');
   const [ytUrl, setYtUrl] = useState('');
   const [ytDesc, setYtDesc] = useState('');
   const [savingYt, setSavingYt] = useState(false);
+
+  // Test Series creation & Question upload state
+  const [testTitle, setTestTitle] = useState('');
+  const [testTrack, setTestTrack] = useState('ACADEMIC_HINDI');
+  const [testSubCat, setTestSubCat] = useState('Class 6');
+  const [testType, setTestType] = useState('paid');
+  const [testPrice, setTestPrice] = useState('199');
+  const [testMrp, setTestMrp] = useState('499');
+  const [testValidityPreset, setTestValidityPreset] = useState('180');
+  const [testCustomValidityDays, setTestCustomValidityDays] = useState('90');
+  const [testDurationMins, setTestDurationMins] = useState('30');
+  const [testDesc, setTestDesc] = useState('');
+  const [testThumbFile, setTestThumbFile] = useState(null);
+  const [creatingTest, setCreatingTest] = useState(false);
+
+  const [selectedTestId, setSelectedTestId] = useState('');
+  const [editingTest, setEditingTest] = useState(false);
+  const [editTestTitle, setEditTestTitle] = useState('');
+  const [editTestPrice, setEditTestPrice] = useState('0');
+  const [editTestMrp, setEditTestMrp] = useState('0');
+  const [editTestValidityDays, setEditTestValidityDays] = useState('180');
+  const [savingTestEdit, setSavingTestEdit] = useState(false);
+
+  const [testQuestions, setTestQuestions] = useState([]);
+  const [qText, setQText] = useState('');
+  const [qOptA, setQOptA] = useState('');
+  const [qOptB, setQOptB] = useState('');
+  const [qOptC, setQOptC] = useState('');
+  const [qOptD, setQOptD] = useState('');
+  const [qCorrect, setQCorrect] = useState('A');
+  const [qExplanation, setQExplanation] = useState('');
+  const [savingQ, setSavingQ] = useState(false);
+  const [paperPdfFile, setPaperPdfFile] = useState(null);
+  const [uploadingPaper, setUploadingPaper] = useState(false);
 
   // Coming Soon Launch (Poster / Video) state
   const [csTitle, setCsTitle] = useState('');
@@ -157,18 +192,33 @@ export default function AdminPanel({
     }
   }, [isOpen, initialTab]);
 
-  useEffect(() => {
-    if (!selectedCourseId && courses.length > 0) {
-      setSelectedCourseId(courses[0].id);
-      setManualCourseId(courses[0].id);
-    }
-  }, [courses, selectedCourseId]);
+  const videoCourses = courses.filter((c) => c.contentType !== 'test');
+  const testCourses = courses.filter((c) => c.contentType === 'test');
 
   useEffect(() => {
+    if (!selectedCourseId && videoCourses.length > 0) {
+      setSelectedCourseId(videoCourses[0].id);
+    }
     if (!manualCourseId && courses.length > 0) {
       setManualCourseId(courses[0].id);
     }
-  }, [courses, manualCourseId]);
+  }, [courses, videoCourses, selectedCourseId, manualCourseId]);
+
+  useEffect(() => {
+    if (!selectedTestId && testCourses.length > 0) {
+      setSelectedTestId(testCourses[0].id);
+    }
+  }, [testCourses, selectedTestId]);
+
+  useEffect(() => {
+    const selectedTest = testCourses.find((c) => c.id === selectedTestId);
+    if (selectedTest) {
+      setEditTestTitle(selectedTest.title || '');
+      setEditTestPrice(String(selectedTest.price ?? 0));
+      setEditTestMrp(String(selectedTest.mrp ?? 0));
+      setEditTestValidityDays(String(selectedTest.validityDays ?? 0));
+    }
+  }, [testCourses, selectedTestId]);
 
   useEffect(() => {
     const selected = courses.find((c) => c.id === selectedCourseId);
@@ -208,11 +258,31 @@ export default function AdminPanel({
     }
   };
 
+  const loadQuestionsForTest = async (tId) => {
+    if (!tId) {
+      setTestQuestions([]);
+      return;
+    }
+    try {
+      const q = query(collection(db, 'courses', tId, 'questions'), orderBy('order', 'asc'));
+      const snap = await getDocs(q);
+      setTestQuestions(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    } catch {
+      setTestQuestions([]);
+    }
+  };
+
   useEffect(() => {
     if (isOpen && selectedCourseId) {
       loadLessonsForCourse(selectedCourseId);
     }
   }, [isOpen, selectedCourseId]);
+
+  useEffect(() => {
+    if (isOpen && selectedTestId) {
+      loadQuestionsForTest(selectedTestId);
+    }
+  }, [isOpen, selectedTestId]);
 
   const loadApprovalsAndEnrollments = async () => {
     setLoadingReqs(true);
@@ -306,6 +376,7 @@ export default function AdminPanel({
       const trackObj = COURSE_TRACKS.find((t) => t.id === courseTrack);
       const created = await addDoc(collection(db, 'courses'), {
         title: courseTitle.trim(),
+        contentType: 'course',
         track: courseTrack,
         subCategory: courseSubCat,
         category: `${trackObj?.shortLabel || courseTrack} • ${courseSubCat}`,
@@ -398,20 +469,212 @@ export default function AdminPanel({
     }
     setErrorMsg('');
     try {
-      const lSnap = await getDocs(collection(db, 'courses', courseId, 'lessons'));
-      await Promise.all(lSnap.docs.map((d) => deleteLessonDocAndMedia(courseId, d.id)));
+      const [lSnap, qSnap] = await Promise.all([
+        getDocs(collection(db, 'courses', courseId, 'lessons')),
+        getDocs(collection(db, 'courses', courseId, 'questions')),
+      ]);
+      await Promise.all([
+        ...lSnap.docs.map((d) => deleteLessonDocAndMedia(courseId, d.id)),
+        ...qSnap.docs.map((d) => deleteDoc(doc(db, 'courses', courseId, 'questions', d.id))),
+      ]);
       if (target?.thumbnailUrl) {
         await safeDeleteStorageFile(target.thumbnailUrl);
       }
       await deleteDoc(doc(db, 'courses', courseId));
-      notify('Course and all its uploaded videos & notes deleted.');
+      notify('Deleted permanently along with all uploaded content.');
       if (selectedCourseId === courseId) {
         setSelectedCourseId('');
         setLessons([]);
       }
+      if (selectedTestId === courseId) {
+        setSelectedTestId('');
+        setTestQuestions([]);
+      }
       if (onRefreshData) await onRefreshData();
     } catch (err) {
       setErrorMsg(err?.message || 'Delete failed.');
+    }
+  };
+
+  const getResolvedTestValidityDays = () => {
+    if (testType === 'free') return 0;
+    if (testValidityPreset === 'custom') {
+      return Math.max(1, Number(testCustomValidityDays) || 30);
+    }
+    return Math.max(0, Number(testValidityPreset) || 0);
+  };
+
+  const handleCreateTestSeries = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setStatusMsg('');
+    if (!testTitle.trim()) {
+      setErrorMsg('Test Series title is required.');
+      return;
+    }
+    const validityDays = getResolvedTestValidityDays();
+    setCreatingTest(true);
+    try {
+      let thumbnailUrl = '';
+      if (testThumbFile) {
+        const clean = testThumbFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const tRef = ref(storage, `course-thumbnails/${Date.now()}_${clean}`);
+        await uploadBytes(tRef, testThumbFile);
+        thumbnailUrl = await getDownloadURL(tRef);
+      }
+      const isFreeTest = testType === 'free';
+      const trackObj = COURSE_TRACKS.find((t) => t.id === testTrack);
+      const created = await addDoc(collection(db, 'courses'), {
+        title: testTitle.trim(),
+        contentType: 'test',
+        track: testTrack,
+        subCategory: testSubCat,
+        category: `${trackObj?.shortLabel || testTrack} • ${testSubCat}`,
+        isFree: isFreeTest,
+        price: isFreeTest ? 0 : Number(testPrice) || 0,
+        mrp: isFreeTest ? 0 : Number(testMrp) || 0,
+        validityDays,
+        durationMinutes: Math.max(0, Number(testDurationMins) || 0),
+        questionCount: 0,
+        description: testDesc.trim(),
+        thumbnailUrl,
+        isPublished: true,
+        createdAt: serverTimestamp(),
+      });
+      setTestTitle('');
+      setTestDesc('');
+      setTestThumbFile(null);
+      setFileResetKey((k) => k + 1);
+      setSelectedTestId(created.id);
+      notify(
+        `Test Series launched (${formatValidityLabel(validityDays, isFreeTest)})! Now add test questions on the right / below.`
+      );
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not create Test Series.');
+    } finally {
+      setCreatingTest(false);
+    }
+  };
+
+  const handleSaveTestEdit = async (e) => {
+    e.preventDefault();
+    if (!selectedTestId || !editTestTitle.trim()) return;
+    setSavingTestEdit(true);
+    setErrorMsg('');
+    try {
+      const priceVal = Math.max(0, Number(editTestPrice) || 0);
+      const mrpVal = Math.max(0, Number(editTestMrp) || 0);
+      const valDays = priceVal === 0 ? 0 : Math.max(0, Number(editTestValidityDays) || 0);
+      await updateDoc(doc(db, 'courses', selectedTestId), {
+        title: editTestTitle.trim(),
+        price: priceVal,
+        mrp: mrpVal,
+        isFree: priceVal === 0,
+        validityDays: valDays,
+      });
+      setEditingTest(false);
+      notify('Test Series price & validity updated!');
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not update Test Series.');
+    } finally {
+      setSavingTestEdit(false);
+    }
+  };
+
+  const handleAddTestQuestion = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setStatusMsg('');
+    if (!selectedTestId) {
+      setErrorMsg('Launch or select a Test Series first.');
+      return;
+    }
+    if (!qText.trim() || !qOptA.trim() || !qOptB.trim() || !qOptC.trim() || !qOptD.trim()) {
+      setErrorMsg('Please enter Question and all 4 Options (A, B, C, D).');
+      return;
+    }
+    setSavingQ(true);
+    try {
+      await addDoc(collection(db, 'courses', selectedTestId, 'questions'), {
+        questionText: qText.trim(),
+        optionA: qOptA.trim(),
+        optionB: qOptB.trim(),
+        optionC: qOptC.trim(),
+        optionD: qOptD.trim(),
+        correctOption: qCorrect,
+        explanation: qExplanation.trim(),
+        order: testQuestions.length + 1,
+        createdAt: serverTimestamp(),
+      });
+      const nextCount = testQuestions.length + 1;
+      await updateDoc(doc(db, 'courses', selectedTestId), { questionCount: nextCount });
+      setQText('');
+      setQOptA('');
+      setQOptB('');
+      setQOptC('');
+      setQOptD('');
+      setQCorrect('A');
+      setQExplanation('');
+      await loadQuestionsForTest(selectedTestId);
+      if (onRefreshData) await onRefreshData();
+      notify(`Question #${nextCount} added to Test Series!`);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not save question.');
+    } finally {
+      setSavingQ(false);
+    }
+  };
+
+  const handleDeleteTestQuestion = async (qItem) => {
+    if (!window.confirm('Delete this question from the test series?')) return;
+    try {
+      await deleteDoc(doc(db, 'courses', selectedTestId, 'questions', qItem.id));
+      const nextCount = Math.max(0, testQuestions.length - 1);
+      await updateDoc(doc(db, 'courses', selectedTestId), { questionCount: nextCount });
+      await loadQuestionsForTest(selectedTestId);
+      if (onRefreshData) await onRefreshData();
+      notify('Question deleted.');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not delete question.');
+    }
+  };
+
+  const handleUploadTestPaperPdf = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setStatusMsg('');
+    if (!selectedTestId || !paperPdfFile) {
+      setErrorMsg('Select a Test Series and choose a PDF question paper first.');
+      return;
+    }
+    setUploadingPaper(true);
+    try {
+      const cleanName = paperPdfFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const randSlug = Math.random().toString(36).slice(2, 10);
+      const storagePath = `test-papers/${selectedTestId}/${Date.now()}_${randSlug}_${cleanName}`;
+      const pRef = ref(storage, storagePath);
+      await uploadBytes(pRef, paperPdfFile);
+      const downloadUrl = await getDownloadURL(pRef);
+      await setDoc(
+        doc(db, 'courses', selectedTestId, 'lessons', 'paper', 'private', 'media'),
+        {
+          storagePath,
+          notesPath: storagePath,
+          downloadUrl,
+          notesDownloadUrl: downloadUrl,
+          fileName: cleanName,
+          updatedAt: serverTimestamp(),
+        }
+      );
+      setPaperPdfFile(null);
+      setFileResetKey((k) => k + 1);
+      notify('Question Paper PDF uploaded & locked for enrolled students!');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not upload PDF paper.');
+    } finally {
+      setUploadingPaper(false);
     }
   };
 
@@ -978,6 +1241,13 @@ export default function AdminPanel({
             </button>
             <button
               type="button"
+              className={`mock-tab ${tab === 'tests' ? 'active' : ''}`}
+              onClick={() => setTab('tests')}
+            >
+              <ClipboardCheck size={14} /> Test Series
+            </button>
+            <button
+              type="button"
               className={`mock-tab ${tab === 'free' ? 'active' : ''}`}
               onClick={() => setTab('free')}
             >
@@ -1046,7 +1316,7 @@ export default function AdminPanel({
                         const nextTrack = e.target.value;
                         setCourseTrack(nextTrack);
                         setCourseSubCat(
-                          nextTrack === 'COMPETITION' ? 'SSC' : 'Class 6 to 12'
+                          nextTrack === 'COMPETITION' ? 'SSC' : ACADEMIC_CLASSES[0]
                         );
                       }}
                     >
@@ -1165,8 +1435,8 @@ export default function AdminPanel({
               </form>
 
               <div className="admin-list-block">
-                <h5>Existing Courses ({courses.length})</h5>
-                {courses.map((c) => {
+                <h5>Existing Video Courses ({videoCourses.length})</h5>
+                {videoCourses.map((c) => {
                   const isCSelected = selectedCourseId === c.id;
                   const cFree = c.isFree || Number(c.price) === 0;
                   return (
@@ -1270,7 +1540,7 @@ export default function AdminPanel({
             {/* Right: Upload Paid Video / Free Preview to Selected Course */}
             <div className="admin-panel-box">
               <h4><Video size={16} /> Upload Videos to Selected Course</h4>
-              {courses.length === 0 ? (
+              {videoCourses.length === 0 ? (
                 <p className="muted-p">Launch a course on the left first, then upload its video lectures here.</p>
               ) : (
                 <>
@@ -1284,7 +1554,7 @@ export default function AdminPanel({
                           setEditingCourse(false);
                         }}
                       >
-                        {courses.map((c) => (
+                        {videoCourses.map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.title} ({c.isFree || Number(c.price) === 0 ? 'FREE' : formatRupees(c.price)})
                           </option>
@@ -1428,6 +1698,420 @@ export default function AdminPanel({
           </div>
         )}
 
+        {/* TAB 1B: TEST SERIES & MCQ QUESTIONS UPLOAD */}
+        {tab === 'tests' && (
+          <div className="admin-two-col">
+            <div className="admin-panel-box">
+              <h4><Plus size={16} /> Launch New Test Series (Free / Paid)</h4>
+              <form onSubmit={handleCreateTestSeries} className="admin-form">
+                <label>
+                  Test Series Title *
+                  <input
+                    type="text"
+                    placeholder="e.g., Class 10 Science Chapter-wise Test / SSC CGL Mock"
+                    value={testTitle}
+                    onChange={(e) => setTestTitle(e.target.value)}
+                  />
+                </label>
+
+                <div className="form-row">
+                  <label>
+                    Section
+                    <select
+                      value={testTrack}
+                      onChange={(e) => {
+                        const nextTrack = e.target.value;
+                        setTestTrack(nextTrack);
+                        setTestSubCat(
+                          nextTrack === 'COMPETITION' ? 'SSC' : ACADEMIC_CLASSES[0]
+                        );
+                      }}
+                    >
+                      {COURSE_TRACKS.map((tr) => (
+                        <option key={tr.id} value={tr.id}>
+                          {tr.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {testTrack === 'COMPETITION' ? 'Exam Stream' : 'Class / Stream'}
+                    <select
+                      value={testSubCat}
+                      onChange={(e) => setTestSubCat(e.target.value)}
+                    >
+                      {(testTrack === 'COMPETITION'
+                        ? COMPETITIVE_STREAMS
+                        : ACADEMIC_CLASSES
+                      ).map((sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="form-row">
+                  <label>
+                    Test Series Type
+                    <select
+                      value={testType}
+                      onChange={(e) => setTestType(e.target.value)}
+                    >
+                      <option value="paid">Paid Test Series (₹ Price)</option>
+                      <option value="free">Free Test Series (₹0)</option>
+                    </select>
+                  </label>
+                  <label>
+                    Duration (Minutes, 0 = No Timer)
+                    <input
+                      type="number"
+                      min="0"
+                      value={testDurationMins}
+                      onChange={(e) => setTestDurationMins(e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                {testType === 'paid' && (
+                  <>
+                    <div className="form-row">
+                      <label>
+                        Selling Price (₹) *
+                        <input
+                          type="number"
+                          min="1"
+                          value={testPrice}
+                          onChange={(e) => setTestPrice(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Original MRP (₹)
+                        <input
+                          type="number"
+                          min="0"
+                          value={testMrp}
+                          onChange={(e) => setTestMrp(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="form-row">
+                      <label>
+                        Test Series Validity *
+                        <select
+                          value={testValidityPreset}
+                          onChange={(e) => setTestValidityPreset(e.target.value)}
+                        >
+                          {VALIDITY_PRESETS.map((p) => (
+                            <option key={p.value} value={p.value}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {testValidityPreset === 'custom' && (
+                        <label>
+                          Custom Days *
+                          <input
+                            type="number"
+                            min="1"
+                            value={testCustomValidityDays}
+                            onChange={(e) => setTestCustomValidityDays(e.target.value)}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                <label>
+                  Cover Image (Optional)
+                  <input
+                    key={`tthumb-${fileResetKey}`}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setTestThumbFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+
+                <label>
+                  Description (Topics / Pattern)
+                  <textarea
+                    rows={2}
+                    placeholder="Chapters covered, number of sets, solution details..."
+                    value={testDesc}
+                    onChange={(e) => setTestDesc(e.target.value)}
+                  />
+                </label>
+
+                <button type="submit" className="btn btn-saffron" disabled={creatingTest}>
+                  {creatingTest ? 'Launching...' : 'Launch & Publish Test Series'}
+                </button>
+              </form>
+
+              <div className="admin-list-block">
+                <h5>Existing Test Series ({testCourses.length})</h5>
+                {testCourses.map((c) => {
+                  const isTSelected = selectedTestId === c.id;
+                  const cFree = c.isFree || Number(c.price) === 0;
+                  return (
+                    <div key={c.id} className="course-admin-item">
+                      <div className={`admin-list-row ${isTSelected ? 'selected' : ''}`}>
+                        <button
+                          type="button"
+                          className="row-select-btn"
+                          onClick={() => {
+                            setSelectedTestId(c.id);
+                            setEditingTest(false);
+                          }}
+                        >
+                          <strong>{c.title}</strong>
+                          <span>
+                            {c.category} • {cFree ? 'FREE' : formatRupees(c.price)} •{' '}
+                            {formatValidityLabel(c.validityDays, cFree)} •{' '}
+                            {Number(c.questionCount) || 0} Qs
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-edit-btn"
+                          onClick={() => {
+                            setSelectedTestId(c.id);
+                            setEditingTest((prev) => (isTSelected ? !prev : true));
+                          }}
+                          title="Edit Price & Validity"
+                          aria-label="Edit test series"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-danger-btn"
+                          onClick={() => handleDeleteCourse(c.id)}
+                          aria-label="Delete test series"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+
+                      {isTSelected && editingTest && (
+                        <form onSubmit={handleSaveTestEdit} className="inline-edit-box">
+                          <label>
+                            Test Series Title
+                            <input
+                              type="text"
+                              value={editTestTitle}
+                              onChange={(e) => setEditTestTitle(e.target.value)}
+                            />
+                          </label>
+                          <div className="form-row">
+                            <label>
+                              Price (₹, 0 = Free)
+                              <input
+                                type="number"
+                                min="0"
+                                value={editTestPrice}
+                                onChange={(e) => setEditTestPrice(e.target.value)}
+                              />
+                            </label>
+                            <label>
+                              MRP (₹)
+                              <input
+                                type="number"
+                                min="0"
+                                value={editTestMrp}
+                                onChange={(e) => setEditTestMrp(e.target.value)}
+                              />
+                            </label>
+                            <label>
+                              Validity (Days, 0 = Lifetime)
+                              <input
+                                type="number"
+                                min="0"
+                                value={editTestValidityDays}
+                                onChange={(e) => setEditTestValidityDays(e.target.value)}
+                              />
+                            </label>
+                          </div>
+                          <div className="upi-btn-row">
+                            <button
+                              type="submit"
+                              className="btn btn-saffron btn-sm"
+                              disabled={savingTestEdit}
+                            >
+                              {savingTestEdit ? 'Saving...' : 'Save Changes'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-dark-outline btn-sm"
+                              onClick={() => setEditingTest(false)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right: Upload MCQ Test Questions & Question Paper PDF */}
+            <div className="admin-panel-box">
+              <h4><ClipboardCheck size={16} /> Upload Test Questions &amp; Paper PDF</h4>
+              {testCourses.length === 0 ? (
+                <p className="muted-p">
+                  Launch a Test Series on the left first, then add MCQ questions or a PDF test paper here.
+                </p>
+              ) : (
+                <>
+                  <form onSubmit={handleAddTestQuestion} className="admin-form">
+                    <label>
+                      Adding Questions Into Test Series *
+                      <select
+                        value={selectedTestId}
+                        onChange={(e) => {
+                          setSelectedTestId(e.target.value);
+                          setEditingTest(false);
+                        }}
+                      >
+                        {testCourses.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title} ({c.isFree || Number(c.price) === 0 ? 'FREE' : formatRupees(c.price)})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      Question Text *
+                      <textarea
+                        rows={2}
+                        placeholder="Write the MCQ question here (Hindi or English)..."
+                        value={qText}
+                        onChange={(e) => setQText(e.target.value)}
+                      />
+                    </label>
+
+                    <div className="form-row">
+                      <label>
+                        Option A *
+                        <input
+                          type="text"
+                          value={qOptA}
+                          onChange={(e) => setQOptA(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Option B *
+                        <input
+                          type="text"
+                          value={qOptB}
+                          onChange={(e) => setQOptB(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="form-row">
+                      <label>
+                        Option C *
+                        <input
+                          type="text"
+                          value={qOptC}
+                          onChange={(e) => setQOptC(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Option D *
+                        <input
+                          type="text"
+                          value={qOptD}
+                          onChange={(e) => setQOptD(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="form-row">
+                      <label>
+                        Correct Answer *
+                        <select
+                          value={qCorrect}
+                          onChange={(e) => setQCorrect(e.target.value)}
+                        >
+                          <option value="A">Option A</option>
+                          <option value="B">Option B</option>
+                          <option value="C">Option C</option>
+                          <option value="D">Option D</option>
+                        </select>
+                      </label>
+                      <label>
+                        Solution / Explanation (Optional)
+                        <input
+                          type="text"
+                          placeholder="Short explanation shown after test submit"
+                          value={qExplanation}
+                          onChange={(e) => setQExplanation(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <button type="submit" className="btn btn-saffron" disabled={savingQ}>
+                      {savingQ ? 'Saving Question...' : 'Add Question to Test'}
+                    </button>
+                  </form>
+
+                  <form onSubmit={handleUploadTestPaperPdf} className="admin-form paper-pdf-form">
+                    <label>
+                      Or Attach Question Paper / Answer PDF (Optional)
+                      <input
+                        key={`tpdf-${fileResetKey}`}
+                        type="file"
+                        accept="application/pdf"
+                        onChange={(e) => setPaperPdfFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="btn btn-dark-outline btn-sm"
+                      disabled={uploadingPaper}
+                    >
+                      {uploadingPaper ? 'Uploading PDF...' : 'Upload Question Paper PDF'}
+                    </button>
+                  </form>
+
+                  <div className="admin-list-block">
+                    <h5>Questions in Test Series ({testQuestions.length})</h5>
+                    {testQuestions.map((qItem, idx) => (
+                      <div key={qItem.id} className="admin-list-row">
+                        <div className="row-info">
+                          <strong>
+                            Q{idx + 1}. {qItem.questionText}
+                          </strong>
+                          <span>
+                            Correct: Option {qItem.correctOption} (
+                            {qItem[`option${qItem.correctOption}`]})
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="icon-danger-btn"
+                          onClick={() => handleDeleteTestQuestion(qItem)}
+                          aria-label="Delete question"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* TAB 2: FREE YOUTUBE VIDEOS */}
         {tab === 'free' && (
           <div className="admin-two-col">
@@ -1452,7 +2136,7 @@ export default function AdminPanel({
                         const nextTrack = e.target.value;
                         setYtTrack(nextTrack);
                         setYtSubCat(
-                          nextTrack === 'COMPETITION' ? 'SSC' : 'Class 6 to 12'
+                          nextTrack === 'COMPETITION' ? 'SSC' : ACADEMIC_CLASSES[0]
                         );
                       }}
                     >
