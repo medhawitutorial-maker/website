@@ -11,32 +11,26 @@ service firebase.storage {
         && request.auth.token.email.lower() == 'medhawitutorial@gmail.com';
     }
 
-    function isEnrolled(courseId) {
-      return isSignedIn()
-        && firestore.exists(/databases/(default)/documents/enrollments/$(request.auth.uid + '_' + courseId));
-    }
-
-    function isFreeCourse(courseId) {
-      return firestore.get(/databases/(default)/documents/courses/$(courseId)).data.get('isFree', false) == true;
-    }
-
     // Free course videos (no paywall)
     match /free-videos/{courseId}/{allPaths=**} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow get: if true;
+      allow list, write: if isAdmin();
     }
 
-    // Paid course videos: max 2 cross-service Firestore calls total (1 exists + 1 get)
-    // Expiry timestamp is strictly enforced in Firestore on private/media
+    // Paid course videos:
+    // Directory listing is blocked for non-admins (allow list: if isAdmin()).
+    // Exact timestamped+random file paths live ONLY inside Firestore private/media,
+    // where firestore.rules strictly enforces isAdmin() || isFreeCourse() || isEnrolled() + expiry.
+    // Removing cross-service firestore.exists() avoids GCP cross-service IAM 403 storage/unauthorized.
     match /paid-videos/{courseId}/{allPaths=**} {
-      allow read: if isAdmin() || isEnrolled(courseId) || isFreeCourse(courseId);
-      allow write: if isAdmin();
+      allow get: if isSignedIn();
+      allow list, write: if isAdmin();
     }
 
     // Course PDF notes
     match /course-notes/{courseId}/{allPaths=**} {
-      allow read: if isAdmin() || isEnrolled(courseId) || isFreeCourse(courseId);
-      allow write: if isAdmin();
+      allow get: if isSignedIn();
+      allow list, write: if isAdmin();
     }
 
     // Public course thumbnails & UPI QR image
