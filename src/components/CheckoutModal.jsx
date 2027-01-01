@@ -34,9 +34,10 @@ export default function CheckoutModal({
   const [error, setError] = useState('');
   const [doneRequest, setDoneRequest] = useState(null);
 
-  const upiId = paymentSettings?.upiId || '9279914292@ybl';
-  const payeeName = paymentSettings?.payeeName || 'CK Jha - Medhawi Tutorial';
-  const customQrUrl = paymentSettings?.qrImageUrl || '';
+  const upiId = (paymentSettings?.upiId || '').trim();
+  const payeeName = (paymentSettings?.payeeName || 'CK Jha - Medhawi Tutorial').trim();
+  const customQrUrl = (paymentSettings?.qrImageUrl || '').trim();
+  const isPaymentConfigured = Boolean(upiId || customQrUrl);
   const price = Number(course?.price) || 0;
   const validityLabel = formatValidityLabel(course?.validityDays, false);
 
@@ -47,7 +48,10 @@ export default function CheckoutModal({
   }, [user, studentName]);
 
   useEffect(() => {
-    if (!course || customQrUrl) return;
+    if (!course || customQrUrl || !upiId) {
+      setQrDataUrl('');
+      return;
+    }
     const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
       payeeName
     )}&am=${price}&cu=INR&tn=${encodeURIComponent(course.title)}`;
@@ -150,7 +154,33 @@ export default function CheckoutModal({
           <X size={19} />
         </button>
 
-        {!doneRequest ? (
+        {!isPaymentConfigured ? (
+          <div className="checkout-done-box">
+            <div className="done-icon">
+              <QrCode size={36} />
+            </div>
+            <h3>Online Payment Setup Pending</h3>
+            <p>
+              CK Jha Sir has not set the UPI ID or QR Code in the Admin Dashboard yet. Please check
+              back shortly or message directly on WhatsApp to enroll in{' '}
+              <strong>{course.title}</strong> ({formatRupees(price)}).
+            </p>
+            <div className="done-actions">
+              <a
+                href={INSTITUTE_INFO.whatsappHref}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-saffron"
+              >
+                <MessageSquare size={16} />
+                Contact on WhatsApp ({INSTITUTE_INFO.phone})
+              </a>
+              <button type="button" className="btn btn-dark-outline" onClick={onClose}>
+                Close
+              </button>
+            </div>
+          </div>
+        ) : !doneRequest ? (
           <>
             <div className="checkout-head">
               <span className="section-tag gold">
@@ -176,14 +206,18 @@ export default function CheckoutModal({
                 <div className="upi-label">Payee Name</div>
                 <div className="upi-val">{payeeName}</div>
 
-                <div className="upi-label">Official UPI ID</div>
-                <div className="upi-copy-row">
-                  <code>{upiId}</code>
-                  <button type="button" className="dark-pill-btn" onClick={copyUpi}>
-                    {copied ? <Check size={14} /> : <Copy size={14} />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
-                  </button>
-                </div>
+                {upiId && (
+                  <>
+                    <div className="upi-label">Official UPI ID</div>
+                    <div className="upi-copy-row">
+                      <code>{upiId}</code>
+                      <button type="button" className="dark-pill-btn" onClick={copyUpi}>
+                        {copied ? <Check size={14} /> : <Copy size={14} />}
+                        <span>{copied ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  </>
+                )}
 
                 {paymentSettings?.instructions && (
                   <p className="upi-note">{paymentSettings.instructions}</p>

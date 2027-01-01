@@ -596,10 +596,15 @@ export default function App() {
               </button>
               <button
                 type="button"
-                className="admin-qbtn"
+                className={`admin-qbtn ${
+                  !paymentSettings?.upiId && !paymentSettings?.qrImageUrl ? 'alert' : ''
+                }`}
                 onClick={() => openAdminTab('upi')}
               >
-                <Settings size={14} /> UPI &amp; QR
+                <Settings size={14} />{' '}
+                {!paymentSettings?.upiId && !paymentSettings?.qrImageUrl
+                  ? 'Setup UPI & QR'
+                  : 'UPI & QR'}
               </button>
             </div>
           </div>

@@ -117,7 +117,7 @@ export default function AdminPanel({
   const [manualCourseId, setManualCourseId] = useState('');
 
   // UPI Settings state
-  const [upiId, setUpiId] = useState(paymentSettings?.upiId || '9279914292@ybl');
+  const [upiId, setUpiId] = useState(paymentSettings?.upiId || '');
   const [payeeName, setPayeeName] = useState(
     paymentSettings?.payeeName || 'CK Jha - Medhawi Tutorial'
   );
@@ -126,6 +126,7 @@ export default function AdminPanel({
       'Pay via PhonePe / GPay / Paytm and upload your payment screenshot with your name.'
   );
   const [qrFile, setQrFile] = useState(null);
+  const [qrPreview, setQrPreview] = useState('');
   const [savingUpi, setSavingUpi] = useState(false);
 
   useEffect(() => {
@@ -159,11 +160,17 @@ export default function AdminPanel({
 
   useEffect(() => {
     if (paymentSettings) {
-      setUpiId(paymentSettings.upiId || '9279914292@ybl');
+      setUpiId(paymentSettings.upiId || '');
       setPayeeName(paymentSettings.payeeName || 'CK Jha - Medhawi Tutorial');
       setUpiNote(paymentSettings.instructions || '');
     }
   }, [paymentSettings]);
+
+  useEffect(() => {
+    return () => {
+      if (qrPreview) URL.revokeObjectURL(qrPreview);
+    };
+  }, [qrPreview]);
 
   const loadLessonsForCourse = async (cId) => {
     if (!cId) {
@@ -644,6 +651,10 @@ export default function AdminPanel({
     e.preventDefault();
     setErrorMsg('');
     setStatusMsg('');
+    if (!upiId.trim() && !qrFile && !paymentSettings?.qrImageUrl) {
+      setErrorMsg('Please enter an Official UPI ID or attach a Payment QR Code image.');
+      return;
+    }
     setSavingUpi(true);
     try {
       let qrImageUrl = paymentSettings?.qrImageUrl || '';
@@ -664,8 +675,11 @@ export default function AdminPanel({
         },
         { merge: true }
       );
+      if (qrPreview) URL.revokeObjectURL(qrPreview);
+      setQrPreview('');
       setQrFile(null);
-      notify('UPI & QR settings saved!');
+      setFileResetKey((k) => k + 1);
+      notify('UPI ID & QR Code settings saved live for students!');
       if (onRefreshData) await onRefreshData();
     } catch (err) {
       setErrorMsg(err?.message || 'Could not save UPI settings.');
@@ -677,10 +691,13 @@ export default function AdminPanel({
   const clearCustomQr = async () => {
     try {
       await setDoc(doc(db, 'settings', 'payment'), { qrImageUrl: '' }, { merge: true });
-      notify('Switched back to auto-generated dynamic UPI QR!');
+      if (qrPreview) URL.revokeObjectURL(qrPreview);
+      setQrPreview('');
+      setQrFile(null);
+      notify('Removed uploaded QR image.');
       if (onRefreshData) await onRefreshData();
     } catch (err) {
-      setErrorMsg(err?.message || 'Could not reset QR.');
+      setErrorMsg(err?.message || 'Could not remove QR image.');
     }
   };
 
@@ -1399,57 +1416,101 @@ export default function AdminPanel({
 
         {/* TAB 4: UPI & QR SETTINGS */}
         {tab === 'upi' && (
-          <div className="admin-panel-box">
-            <h4><Settings size={16} /> Configure UPI ID &amp; Payment QR Code</h4>
-            <form onSubmit={handleSaveUpiSettings} className="admin-form">
-              <div className="form-row">
+          <div className="admin-two-col">
+            <div className="admin-panel-box">
+              <h4><Settings size={16} /> Set Admin UPI ID &amp; Attach QR Code</h4>
+              <form onSubmit={handleSaveUpiSettings} className="admin-form">
+                <div className="form-row">
+                  <label>
+                    Official UPI ID (e.g., yourname@okicici)
+                    <input
+                      type="text"
+                      placeholder="Enter your UPI ID (optional if QR uploaded)"
+                      value={upiId}
+                      onChange={(e) => setUpiId(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Payee Display Name *
+                    <input
+                      type="text"
+                      placeholder="e.g., CK Jha - Medhawi Tutorial"
+                      value={payeeName}
+                      onChange={(e) => setPayeeName(e.target.value)}
+                    />
+                  </label>
+                </div>
                 <label>
-                  Official UPI ID *
+                  Attach Payment QR Code Image (PhonePe / GPay / Paytm / Bank QR)
                   <input
-                    type="text"
-                    placeholder="e.g., 9279914292@ybl"
-                    value={upiId}
-                    onChange={(e) => setUpiId(e.target.value)}
+                    key={`qr-${fileResetKey}`}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      if (qrPreview) URL.revokeObjectURL(qrPreview);
+                      setQrFile(f);
+                      setQrPreview(f ? URL.createObjectURL(f) : '');
+                    }}
                   />
                 </label>
                 <label>
-                  Payee Display Name *
-                  <input
-                    type="text"
-                    placeholder="e.g., CK Jha - Medhawi Tutorial"
-                    value={payeeName}
-                    onChange={(e) => setPayeeName(e.target.value)}
+                  Payment Instructions for Students
+                  <textarea
+                    rows={2}
+                    placeholder="Pay and upload screenshot with your name..."
+                    value={upiNote}
+                    onChange={(e) => setUpiNote(e.target.value)}
                   />
                 </label>
-              </div>
-              <label>
-                Payment Instructions for Students
-                <textarea
-                  rows={2}
-                  value={upiNote}
-                  onChange={(e) => setUpiNote(e.target.value)}
-                />
-              </label>
-              <label>
-                Upload Custom PhonePe / GPay QR Image (Optional — otherwise dynamic QR is auto-generated)
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setQrFile(e.target.files?.[0] || null)}
-                />
-              </label>
 
-              <div className="upi-btn-row">
-                <button type="submit" className="btn btn-saffron" disabled={savingUpi}>
-                  {savingUpi ? 'Saving...' : 'Save UPI Settings'}
-                </button>
-                {paymentSettings?.qrImageUrl && (
-                  <button type="button" className="btn btn-dark-outline" onClick={clearCustomQr}>
-                    Use Auto-Generated Dynamic QR
+                <div className="upi-btn-row">
+                  <button type="submit" className="btn btn-saffron" disabled={savingUpi}>
+                    {savingUpi ? 'Saving UPI & QR...' : 'Save UPI & QR Settings'}
                   </button>
-                )}
-              </div>
-            </form>
+                  {paymentSettings?.qrImageUrl && (
+                    <button type="button" className="btn btn-dark-outline" onClick={clearCustomQr}>
+                      Remove Attached QR
+                    </button>
+                  )}
+                </div>
+              </form>
+            </div>
+
+            <div className="admin-panel-box">
+              <h4>Live Student Payment Preview</h4>
+              {!upiId.trim() && !paymentSettings?.qrImageUrl && !qrPreview ? (
+                <p className="muted-p">
+                  No UPI ID or QR Code saved yet. Enter your UPI ID and/or attach your PhonePe /
+                  GPay QR Code image on the left so students can make payments.
+                </p>
+              ) : (
+                <div className="admin-qr-preview-box">
+                  {(qrPreview || paymentSettings?.qrImageUrl) ? (
+                    <div className="qr-frame admin-qr-frame">
+                      <img
+                        src={qrPreview || paymentSettings.qrImageUrl}
+                        alt="Attached Payment QR Code"
+                      />
+                    </div>
+                  ) : (
+                    <p className="muted-p">
+                      No custom QR attached — students will see an auto-generated dynamic QR from your UPI ID.
+                    </p>
+                  )}
+                  <div className="admin-qr-meta">
+                    <div><strong>Payee:</strong> {payeeName || 'Not set'}</div>
+                    <div><strong>UPI ID:</strong> {upiId.trim() || 'Not set (QR image only)'}</div>
+                    <div>
+                      <strong>Status:</strong>{' '}
+                      {qrPreview
+                        ? 'Preview ready — click "Save UPI & QR Settings" to publish'
+                        : 'Live on Checkout'}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
