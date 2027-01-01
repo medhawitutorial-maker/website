@@ -140,6 +140,7 @@ export default function AdminPanel({
   const [savingTestEdit, setSavingTestEdit] = useState(false);
 
   const [testQuestions, setTestQuestions] = useState([]);
+  const [editingQuestionId, setEditingQuestionId] = useState('');
   const [qText, setQText] = useState('');
   const [qOptA, setQOptA] = useState('');
   const [qOptB, setQOptB] = useState('');
@@ -597,19 +598,34 @@ export default function AdminPanel({
     }
     setSavingQ(true);
     try {
-      await addDoc(collection(db, 'courses', selectedTestId, 'questions'), {
-        questionText: qText.trim(),
-        optionA: qOptA.trim(),
-        optionB: qOptB.trim(),
-        optionC: qOptC.trim(),
-        optionD: qOptD.trim(),
-        correctOption: qCorrect,
-        explanation: qExplanation.trim(),
-        order: testQuestions.length + 1,
-        createdAt: serverTimestamp(),
-      });
-      const nextCount = testQuestions.length + 1;
-      await updateDoc(doc(db, 'courses', selectedTestId), { questionCount: nextCount });
+      if (editingQuestionId) {
+        await updateDoc(doc(db, 'courses', selectedTestId, 'questions', editingQuestionId), {
+          questionText: qText.trim(),
+          optionA: qOptA.trim(),
+          optionB: qOptB.trim(),
+          optionC: qOptC.trim(),
+          optionD: qOptD.trim(),
+          correctOption: qCorrect,
+          explanation: qExplanation.trim(),
+        });
+        setEditingQuestionId('');
+        notify('Test question updated!');
+      } else {
+        await addDoc(collection(db, 'courses', selectedTestId, 'questions'), {
+          questionText: qText.trim(),
+          optionA: qOptA.trim(),
+          optionB: qOptB.trim(),
+          optionC: qOptC.trim(),
+          optionD: qOptD.trim(),
+          correctOption: qCorrect,
+          explanation: qExplanation.trim(),
+          order: testQuestions.length + 1,
+          createdAt: serverTimestamp(),
+        });
+        const nextCount = testQuestions.length + 1;
+        await updateDoc(doc(db, 'courses', selectedTestId), { questionCount: nextCount });
+        notify(`Question #${nextCount} added to Test Series!`);
+      }
       setQText('');
       setQOptA('');
       setQOptB('');
@@ -619,12 +635,33 @@ export default function AdminPanel({
       setQExplanation('');
       await loadQuestionsForTest(selectedTestId);
       if (onRefreshData) await onRefreshData();
-      notify(`Question #${nextCount} added to Test Series!`);
     } catch (err) {
       setErrorMsg(err?.message || 'Could not save question.');
     } finally {
       setSavingQ(false);
     }
+  };
+
+  const handleStartEditQuestion = (qItem) => {
+    setEditingQuestionId(qItem.id);
+    setQText(qItem.questionText || '');
+    setQOptA(qItem.optionA || '');
+    setQOptB(qItem.optionB || '');
+    setQOptC(qItem.optionC || '');
+    setQOptD(qItem.optionD || '');
+    setQCorrect(qItem.correctOption || 'A');
+    setQExplanation(qItem.explanation || '');
+  };
+
+  const handleCancelEditQuestion = () => {
+    setEditingQuestionId('');
+    setQText('');
+    setQOptA('');
+    setQOptB('');
+    setQOptC('');
+    setQOptD('');
+    setQCorrect('A');
+    setQExplanation('');
   };
 
   const handleDeleteTestQuestion = async (qItem) => {
@@ -2048,19 +2085,34 @@ export default function AdminPanel({
                         </select>
                       </label>
                       <label>
-                        Solution / Explanation (Optional)
+                        Solution / Explanation (Shown immediately on answer)
                         <input
                           type="text"
-                          placeholder="Short explanation shown after test submit"
+                          placeholder="Short explanation shown immediately when student picks an option"
                           value={qExplanation}
                           onChange={(e) => setQExplanation(e.target.value)}
                         />
                       </label>
                     </div>
 
-                    <button type="submit" className="btn btn-saffron" disabled={savingQ}>
-                      {savingQ ? 'Saving Question...' : 'Add Question to Test'}
-                    </button>
+                    <div className="upi-btn-row">
+                      <button type="submit" className="btn btn-saffron" disabled={savingQ}>
+                        {savingQ
+                          ? 'Saving Question...'
+                          : editingQuestionId
+                          ? 'Update Question'
+                          : 'Add Question to Test'}
+                      </button>
+                      {editingQuestionId && (
+                        <button
+                          type="button"
+                          className="btn btn-dark-outline"
+                          onClick={handleCancelEditQuestion}
+                        >
+                          Cancel Edit
+                        </button>
+                      )}
+                    </div>
                   </form>
 
                   <form onSubmit={handleUploadTestPaperPdf} className="admin-form paper-pdf-form">
@@ -2091,10 +2143,19 @@ export default function AdminPanel({
                             Q{idx + 1}. {qItem.questionText}
                           </strong>
                           <span>
-                            Correct: Option {qItem.correctOption} (
-                            {qItem[`option${qItem.correctOption}`]})
+                            Ans: {qItem.correctOption} ({qItem[`option${qItem.correctOption}`]})
+                            {qItem.explanation ? ` • Sol: ${qItem.explanation}` : ''}
                           </span>
                         </div>
+                        <button
+                          type="button"
+                          className="icon-edit-btn"
+                          onClick={() => handleStartEditQuestion(qItem)}
+                          title="Edit Question & Solution"
+                          aria-label="Edit question"
+                        >
+                          <Pencil size={14} />
+                        </button>
                         <button
                           type="button"
                           className="icon-danger-btn"

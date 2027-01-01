@@ -4353,3 +4353,24 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.test-modal-quiz-body {
+  padding-top: 0.25rem;
+}
+
+.test-instant-sol {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.instant-ans-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #4ade80;
+  font-size: 0.86rem;
+}
+
+.test-modal-result {
+  padding-top: 0.5rem;
+}

@@ -20,7 +20,7 @@ import {
   RotateCcw,
   Award,
   ArrowRight,
-  ArrowLeft,
+  Eye,
 } from 'lucide-react';
 import { db, storage } from '../lib/firebase';
 import {
@@ -45,9 +45,14 @@ export default function TestPlayerModal({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
-  const [currentIdx, setCurrentIdx] = useState(0);
-  const [answers, setAnswers] = useState({});
-  const [submitted, setSubmitted] = useState(false);
+  // Mirror Home Page MockPracticeWidget state machine
+  const [qIndex, setQIndex] = useState(0);
+  const [selectedOpt, setSelectedOpt] = useState(null); // 'A' | 'B' | 'C' | 'D' | null
+  const [answersMap, setAnswersMap] = useState({});
+  const [score, setScore] = useState(0);
+  const [answeredCount, setAnsweredCount] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const [showAllReview, setShowAllReview] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
   const isFreeTest =
@@ -60,9 +65,13 @@ export default function TestPlayerModal({
     setQuestions([]);
     setPaperUrl('');
     setLoadError('');
-    setCurrentIdx(0);
-    setAnswers({});
-    setSubmitted(false);
+    setQIndex(0);
+    setSelectedOpt(null);
+    setAnswersMap({});
+    setScore(0);
+    setAnsweredCount(0);
+    setFinished(false);
+    setShowAllReview(false);
 
     const mins = Number(testSeries.durationMinutes) || 0;
     setSecondsLeft(mins > 0 ? mins * 60 : 0);
@@ -88,7 +97,9 @@ export default function TestPlayerModal({
         ]);
 
         if (cancelled) return;
-        const list = qSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const list = qSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
         setQuestions(list);
 
         if (pSnap && pSnap.exists()) {
@@ -126,19 +137,19 @@ export default function TestPlayerModal({
   }, [testSeries, canAttempt]);
 
   useEffect(() => {
-    if (!canAttempt || submitted || loading || questions.length === 0) return;
+    if (!canAttempt || finished || loading || questions.length === 0) return;
     if (secondsLeft <= 0) return;
     const timer = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
-          setSubmitted(true);
+          setFinished(true);
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [canAttempt, submitted, loading, questions.length, secondsLeft]);
+  }, [canAttempt, finished, loading, questions.length, secondsLeft]);
 
   if (!testSeries) return null;
 
@@ -148,30 +159,41 @@ export default function TestPlayerModal({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  const handleSelectOption = (key) => {
+    if (selectedOpt !== null) return;
+    const q = questions[qIndex];
+    setSelectedOpt(key);
+    setAnswersMap((prev) => ({ ...prev, [qIndex]: key }));
+    setAnsweredCount((c) => c + 1);
+    if (q && key === q.correctOption) {
+      setScore((s) => s + 1);
+    }
+  };
+
+  const handleNext = () => {
+    if (qIndex + 1 < questions.length) {
+      setQIndex((i) => i + 1);
+      setSelectedOpt(null);
+    } else {
+      setFinished(true);
+    }
+  };
+
   const handleRestart = () => {
-    setAnswers({});
-    setCurrentIdx(0);
-    setSubmitted(false);
+    setQIndex(0);
+    setSelectedOpt(null);
+    setAnswersMap({});
+    setScore(0);
+    setAnsweredCount(0);
+    setFinished(false);
+    setShowAllReview(false);
     const mins = Number(testSeries.durationMinutes) || 0;
     setSecondsLeft(mins > 0 ? mins * 60 : 0);
   };
 
-  let correctCount = 0;
-  let wrongCount = 0;
-  let skippedCount = 0;
-  questions.forEach((q, idx) => {
-    const chosen = answers[idx];
-    if (!chosen) {
-      skippedCount += 1;
-    } else if (chosen === q.correctOption) {
-      correctCount += 1;
-    } else {
-      wrongCount += 1;
-    }
-  });
   const totalQ = questions.length;
-  const accuracy = totalQ > 0 ? Math.round((correctCount / totalQ) * 100) : 0;
-  const currentQ = questions[currentIdx];
+  const currentQ = questions[qIndex];
+  const accuracy = totalQ > 0 ? Math.round((score / totalQ) * 100) : 0;
 
   return (
     <div className="lms-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
@@ -199,10 +221,10 @@ export default function TestPlayerModal({
                     : formatValidityLabel(testSeries.validityDays, false)}
                 </span>
               )}
-              {Number(testSeries.durationMinutes) > 0 && canAttempt && (
+              {Number(testSeries.durationMinutes) > 0 && canAttempt && totalQ > 0 && (
                 <span className="validity-header-pill timer-pill">
                   <Clock size={13} />
-                  {submitted ? 'Submitted' : formatTimer(secondsLeft)}
+                  {finished ? 'Completed' : formatTimer(secondsLeft)}
                 </span>
               )}
             </div>
@@ -239,12 +261,12 @@ export default function TestPlayerModal({
               {isExpired
                 ? `Your validity for ${testSeries.title} ended on ${formatShortDate(
                     expiresDate
-                  )}. Renew to attempt questions and download papers again.`
+                  )}. Renew to attempt questions and view solutions again.`
                 : `Purchase ${testSeries.title} (${formatRupees(
                     testSeries.price
                   )} • ${formatValidityLabel(
                     testSeries.validityDays
-                  )}) via UPI / QR to unlock all test questions & solutions.`}
+                  )}) via UPI / QR to unlock all test questions & instant solutions.`}
             </p>
             {isPending ? (
               <span className="access-status-pill pending">
@@ -273,90 +295,8 @@ export default function TestPlayerModal({
           <div className="player-placeholder">
             <p>No questions uploaded yet by CK Jha Sir. Please check back shortly.</p>
           </div>
-        ) : submitted ? (
-          <div className="test-results-wrap">
-            <div className="test-score-card">
-              <div className="score-main">
-                <Award size={28} />
-                <div>
-                  <span className="score-eyebrow">Test Result Summary</span>
-                  <h4>
-                    Score: {correctCount} / {totalQ} ({accuracy}%)
-                  </h4>
-                </div>
-              </div>
-              <div className="score-stats-row">
-                <span className="stat-ok">Correct: {correctCount}</span>
-                <span className="stat-bad">Wrong: {wrongCount}</span>
-                <span className="stat-skip">Skipped: {skippedCount}</span>
-              </div>
-              <div className="upi-btn-row">
-                <button type="button" className="btn btn-saffron btn-sm" onClick={handleRestart}>
-                  <RotateCcw size={15} /> Re-attempt Test
-                </button>
-                {paperUrl && (
-                  <a
-                    href={paperUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-dark-outline btn-sm"
-                  >
-                    <FileText size={15} /> Question Paper PDF
-                  </a>
-                )}
-              </div>
-            </div>
-
-            <div className="test-review-list">
-              {questions.map((q, idx) => {
-                const chosen = answers[idx];
-                const isRight = chosen === q.correctOption;
-                return (
-                  <div key={q.id} className="test-review-item">
-                    <div className="review-q-head">
-                      <strong>
-                        Q{idx + 1}. {q.questionText}
-                      </strong>
-                      <span className={`req-status ${isRight ? 'approved' : 'rejected'}`}>
-                        {!chosen ? 'Skipped' : isRight ? 'Correct' : 'Wrong'}
-                      </span>
-                    </div>
-                    <div className="review-opts-grid">
-                      {OPTION_KEYS.map((key) => {
-                        const text = q[`option${key}`];
-                        if (!text) return null;
-                        const isCorrectOpt = q.correctOption === key;
-                        const isChosenOpt = chosen === key;
-                        return (
-                          <div
-                            key={key}
-                            className={`review-opt ${
-                              isCorrectOpt
-                                ? 'is-correct'
-                                : isChosenOpt
-                                ? 'is-wrong'
-                                : ''
-                            }`}
-                          >
-                            <span>{key}.</span> {text}
-                            {isCorrectOpt && <CheckCircle2 size={14} />}
-                            {!isCorrectOpt && isChosenOpt && <XCircle size={14} />}
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {q.explanation && (
-                      <p className="review-explanation">
-                        <strong>Solution:</strong> {q.explanation}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="test-runner-wrap">
+        ) : !finished && totalQ > 0 && currentQ ? (
+          <div className="mock-body test-modal-quiz-body">
             {paperUrl && (
               <div className="paper-pdf-bar">
                 <a
@@ -365,88 +305,190 @@ export default function TestPlayerModal({
                   rel="noreferrer"
                   className="btn btn-dark-outline btn-sm"
                 >
-                  <FileText size={15} /> Download Question Paper / PDF
+                  <FileText size={15} /> Question Paper PDF
                 </a>
               </div>
             )}
 
-            {totalQ > 0 && currentQ && (
-              <>
-                <div className="test-q-palette" role="navigation" aria-label="Question Palette">
-                  {questions.map((q, idx) => (
-                    <button
-                      key={q.id}
-                      type="button"
-                      className={`q-num-btn ${currentIdx === idx ? 'current' : ''} ${
-                        answers[idx] ? 'answered' : ''
-                      }`}
-                      onClick={() => setCurrentIdx(idx)}
-                    >
-                      {idx + 1}
-                    </button>
-                  ))}
-                </div>
+            <div className="mock-progress-row">
+              <span>
+                Question <strong>{qIndex + 1}</strong> of {totalQ}
+              </span>
+              <span>
+                Score: <strong>{score}</strong> / {answeredCount}
+              </span>
+            </div>
 
-                <div className="test-question-stage">
-                  <div className="test-q-meta">
-                    Question {currentIdx + 1} of {totalQ}
+            <div className="mock-progress-bar">
+              <div
+                className="mock-progress-fill"
+                style={{
+                  width: `${((qIndex + (selectedOpt !== null ? 1 : 0)) / totalQ) * 100}%`,
+                }}
+              />
+            </div>
+
+            <h4 className="mock-question">{currentQ.questionText}</h4>
+
+            <div className="mock-options">
+              {OPTION_KEYS.map((key) => {
+                const optText = currentQ[`option${key}`];
+                if (!optText) return null;
+                const isPicked = selectedOpt === key;
+                const isCorrect = key === currentQ.correctOption;
+                let stateClass = '';
+                if (selectedOpt !== null) {
+                  if (isCorrect) stateClass = 'correct';
+                  else if (isPicked) stateClass = 'wrong';
+                }
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`mock-option ${stateClass}`}
+                    onClick={() => handleSelectOption(key)}
+                    disabled={selectedOpt !== null}
+                  >
+                    <span className="opt-letter">{key}</span>
+                    <span className="opt-text">{optText}</span>
+                    {selectedOpt !== null && isCorrect && (
+                      <CheckCircle2 size={18} className="opt-icon" />
+                    )}
+                    {selectedOpt !== null && isPicked && !isCorrect && (
+                      <XCircle size={18} className="opt-icon" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedOpt !== null && (
+              <div className="mock-explanation">
+                <div className="test-instant-sol">
+                  <div className="instant-ans-line">
+                    <CheckCircle2 size={15} />
+                    <span>
+                      <strong>Correct Answer:</strong> Option {currentQ.correctOption} (
+                      {currentQ[`option${currentQ.correctOption}`]})
+                    </span>
                   </div>
-                  <h4 className="test-q-title">{currentQ.questionText}</h4>
-
-                  <div className="test-options-list">
-                    {OPTION_KEYS.map((key) => {
-                      const val = currentQ[`option${key}`];
-                      if (!val) return null;
-                      const isSelected = answers[currentIdx] === key;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          className={`test-option-btn ${isSelected ? 'selected' : ''}`}
-                          onClick={() =>
-                            setAnswers((prev) => ({ ...prev, [currentIdx]: key }))
-                          }
-                        >
-                          <span className="opt-badge">{key}</span>
-                          <span>{val}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {currentQ.explanation && (
+                    <div>
+                      <strong>Solution:</strong> {currentQ.explanation}
+                    </div>
+                  )}
                 </div>
-
-                <div className="test-nav-footer">
+                <button type="button" className="btn btn-saffron btn-sm" onClick={handleNext}>
+                  {qIndex + 1 < totalQ ? 'Next Question' : 'View Result'}
+                  <ArrowRight size={15} />
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="test-results-wrap">
+            {totalQ > 0 ? (
+              <div className="mock-result test-modal-result">
+                <div className="result-badge">
+                  <Award size={32} />
+                </div>
+                <h4>
+                  Test Complete! You scored {score} out of {totalQ} ({accuracy}%)
+                </h4>
+                <p>
+                  {score === totalQ
+                    ? 'Outstanding performance! Every question answered correctly.'
+                    : 'Great practice! Review all questions & solutions below or retry this set.'}
+                </p>
+                <div className="result-actions">
+                  <button type="button" className="btn btn-saffron" onClick={handleRestart}>
+                    <RotateCcw size={15} />
+                    Retry Set
+                  </button>
                   <button
                     type="button"
-                    className="btn btn-dark-outline btn-sm"
-                    disabled={currentIdx === 0}
-                    onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                    className="btn btn-dark-outline"
+                    onClick={() => setShowAllReview((v) => !v)}
                   >
-                    <ArrowLeft size={15} /> Previous
+                    <Eye size={15} />
+                    {showAllReview ? 'Hide Solutions' : 'Review All Solutions'}
                   </button>
-
-                  <div className="upi-btn-row">
-                    {currentIdx < totalQ - 1 && (
-                      <button
-                        type="button"
-                        className="btn btn-dark-outline btn-sm"
-                        onClick={() =>
-                          setCurrentIdx((i) => Math.min(totalQ - 1, i + 1))
-                        }
-                      >
-                        Next <ArrowRight size={15} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-saffron btn-sm"
-                      onClick={() => setSubmitted(true)}
+                  {paperUrl && (
+                    <a
+                      href={paperUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-dark-outline"
                     >
-                      <CheckCircle2 size={15} /> Submit Test
-                    </button>
-                  </div>
+                      <FileText size={15} /> Question Paper PDF
+                    </a>
+                  )}
                 </div>
-              </>
+              </div>
+            ) : (
+              paperUrl && (
+                <div className="mock-result test-modal-result">
+                  <h4>Question Paper PDF Ready</h4>
+                  <a
+                    href={paperUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-saffron"
+                  >
+                    <FileText size={15} /> Open / Download Question Paper PDF
+                  </a>
+                </div>
+              )
+            )}
+
+            {showAllReview && totalQ > 0 && (
+              <div className="test-review-list">
+                {questions.map((q, idx) => {
+                  const chosen = answersMap[idx];
+                  const isRight = chosen === q.correctOption;
+                  return (
+                    <div key={q.id} className="test-review-item">
+                      <div className="review-q-head">
+                        <strong>
+                          Q{idx + 1}. {q.questionText}
+                        </strong>
+                        <span className={`req-status ${isRight ? 'approved' : 'rejected'}`}>
+                          {!chosen ? 'Skipped' : isRight ? 'Correct' : 'Wrong'}
+                        </span>
+                      </div>
+                      <div className="review-opts-grid">
+                        {OPTION_KEYS.map((key) => {
+                          const text = q[`option${key}`];
+                          if (!text) return null;
+                          const isCorrectOpt = q.correctOption === key;
+                          const isChosenOpt = chosen === key;
+                          return (
+                            <div
+                              key={key}
+                              className={`review-opt ${
+                                isCorrectOpt
+                                  ? 'is-correct'
+                                  : isChosenOpt
+                                  ? 'is-wrong'
+                                  : ''
+                              }`}
+                            >
+                              <span>{key}.</span> {text}
+                              {isCorrectOpt && <CheckCircle2 size={14} />}
+                              {!isCorrectOpt && isChosenOpt && <XCircle size={14} />}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {q.explanation && (
+                        <p className="review-explanation">
+                          <strong>Solution:</strong> {q.explanation}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
