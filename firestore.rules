@@ -11,20 +11,26 @@ service cloud.firestore {
         && request.auth.token.email.lower() == 'medhawitutorial@gmail.com';
     }
 
+    function isEnrollmentNotExpired(data) {
+      return !('expiresAt' in data)
+        || data.expiresAt == null
+        || request.time < data.expiresAt;
+    }
+
     function isEnrolled(courseId) {
       let enrollPath = /databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + courseId);
       return isSignedIn()
         && exists(enrollPath)
-        && (
-          !('expiresAt' in get(enrollPath).data)
-          || get(enrollPath).data.expiresAt == null
-          || request.time < get(enrollPath).data.expiresAt
-        );
+        && isEnrollmentNotExpired(get(enrollPath).data);
     }
 
     function isFreeCourse(courseId) {
-      let c = get(/databases/$(database)/documents/courses/$(courseId)).data;
-      return c.isFree == true || c.price == 0;
+      let coursePath = /databases/$(database)/documents/courses/$(courseId);
+      return exists(coursePath)
+        && (
+          get(coursePath).data.get('isFree', false) == true
+          || get(coursePath).data.get('price', 1) == 0
+        );
     }
 
     // Student profiles

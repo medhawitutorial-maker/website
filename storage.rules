@@ -12,30 +12,30 @@ service firebase.storage {
     }
 
     function isEnrolled(courseId) {
-      let enrollPath = /databases/(default)/documents/enrollments/$(request.auth.uid + '_' + courseId);
       return isSignedIn()
-        && firestore.exists(enrollPath)
-        && (
-          !('expiresAt' in firestore.get(enrollPath).data)
-          || firestore.get(enrollPath).data.expiresAt == null
-          || request.time < firestore.get(enrollPath).data.expiresAt
-        );
+        && firestore.exists(/databases/(default)/documents/enrollments/$(request.auth.uid + '_' + courseId));
     }
 
     function isFreeCourse(courseId) {
-      let c = firestore.get(/databases/(default)/documents/courses/$(courseId)).data;
-      return c.isFree == true || c.price == 0;
+      return firestore.get(/databases/(default)/documents/courses/$(courseId)).data.get('isFree', false) == true;
     }
 
-    // Course videos: accessible if free course, active enrolled student, or admin
+    // Free course videos (no paywall)
+    match /free-videos/{courseId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Paid course videos: max 2 cross-service Firestore calls total (1 exists + 1 get)
+    // Expiry timestamp is strictly enforced in Firestore on private/media
     match /paid-videos/{courseId}/{allPaths=**} {
-      allow read: if isAdmin() || isFreeCourse(courseId) || isEnrolled(courseId);
+      allow read: if isAdmin() || isEnrolled(courseId) || isFreeCourse(courseId);
       allow write: if isAdmin();
     }
 
     // Course PDF notes
     match /course-notes/{courseId}/{allPaths=**} {
-      allow read: if isAdmin() || isFreeCourse(courseId) || isEnrolled(courseId);
+      allow read: if isAdmin() || isEnrolled(courseId) || isFreeCourse(courseId);
       allow write: if isAdmin();
     }
 

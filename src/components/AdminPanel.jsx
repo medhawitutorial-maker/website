@@ -474,7 +474,8 @@ export default function AdminPanel({
     let videoStoragePath = '';
     try {
       const cleanVideoName = lessonVideoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      videoStoragePath = `paid-videos/${selectedCourseId}/${Date.now()}_${cleanVideoName}`;
+      const folderPrefix = lessonIsFree ? 'free-videos' : 'paid-videos';
+      videoStoragePath = `${folderPrefix}/${selectedCourseId}/${Date.now()}_${cleanVideoName}`;
       const videoRef = ref(storage, videoStoragePath);
 
       await new Promise((resolve, reject) => {
@@ -502,11 +503,16 @@ export default function AdminPanel({
         return;
       }
 
+      const downloadUrl = await getDownloadURL(videoRef);
+
       let notesPath = '';
+      let notesDownloadUrl = '';
       if (lessonNotesFile) {
         const cleanNotes = lessonNotesFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         notesPath = `course-notes/${selectedCourseId}/${Date.now()}_${cleanNotes}`;
-        await uploadBytes(ref(storage, notesPath), lessonNotesFile);
+        const notesRef = ref(storage, notesPath);
+        await uploadBytes(notesRef, lessonNotesFile);
+        notesDownloadUrl = await getDownloadURL(notesRef);
       }
 
       if (lessonUploadCancelledRef.current) {
@@ -528,8 +534,10 @@ export default function AdminPanel({
 
       await setDoc(doc(db, 'courses', selectedCourseId, 'lessons', lessonRef.id, 'private', 'media'), {
         storagePath: videoStoragePath,
+        downloadUrl,
         fileName: cleanVideoName,
         notesPath,
+        notesDownloadUrl,
         updatedAt: serverTimestamp(),
       });
 

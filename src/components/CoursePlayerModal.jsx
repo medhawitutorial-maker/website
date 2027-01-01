@@ -104,10 +104,31 @@ export default function CoursePlayerModal({
           throw new Error('Video source not uploaded yet.');
         }
         const priv = privSnap.data();
-        const url = await getDownloadURL(ref(storage, priv.storagePath));
-        let nUrl = '';
-        if (priv.notesPath) {
-          nUrl = await getDownloadURL(ref(storage, priv.notesPath));
+        let url = '';
+        if (priv.storagePath) {
+          try {
+            url = await getDownloadURL(ref(storage, priv.storagePath));
+          } catch (storageErr) {
+            if (priv.downloadUrl) {
+              url = priv.downloadUrl;
+            } else {
+              throw storageErr;
+            }
+          }
+        } else if (priv.downloadUrl) {
+          url = priv.downloadUrl;
+        }
+        if (!url) {
+          throw new Error('Video link is missing.');
+        }
+
+        let nUrl = priv.notesDownloadUrl || '';
+        if (!nUrl && priv.notesPath) {
+          try {
+            nUrl = await getDownloadURL(ref(storage, priv.notesPath));
+          } catch {
+            nUrl = '';
+          }
         }
         if (!cancelled) {
           setVideoUrl(url);
@@ -115,9 +136,10 @@ export default function CoursePlayerModal({
         }
       } catch (err) {
         if (!cancelled) {
+          const code = err?.code || '';
           setVideoError(
-            err?.code === 'storage/unauthorized' || err?.code === 'permission-denied'
-              ? 'Locked content. Active course purchase & approval required.'
+            code === 'storage/unauthorized' || code === 'permission-denied'
+              ? `Locked content (${code}). Active course purchase & approval required.`
               : err?.message || 'Unable to load lecture video.'
           );
         }
