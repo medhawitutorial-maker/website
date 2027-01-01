@@ -1308,7 +1308,9 @@ export default function AdminPanel({
                         <div className="approval-meta">
                           <span>Name: <strong>{r.studentName}</strong></span>
                           <span>Email: {r.studentEmail}</span>
-                          <span>Phone: <strong>{r.studentPhone}</strong></span>
+                          {r.studentPhone && (
+                            <span>Phone: <strong>{r.studentPhone}</strong></span>
+                          )}
                           <span>Amount: <strong>{formatRupees(r.amount)}</strong></span>
                           <span>
                             Validity:{' '}

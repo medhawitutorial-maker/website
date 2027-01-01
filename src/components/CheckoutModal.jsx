@@ -26,7 +26,9 @@ export default function CheckoutModal({
 }) {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
-  const [studentName, setStudentName] = useState(user?.displayName || '');
+  const [studentName, setStudentName] = useState(
+    user?.displayName || user?.email?.split('@')[0] || ''
+  );
   const [studentPhone, setStudentPhone] = useState('');
   const [proofFile, setProofFile] = useState(null);
   const [proofPreview, setProofPreview] = useState('');
@@ -42,8 +44,9 @@ export default function CheckoutModal({
   const validityLabel = formatValidityLabel(course?.validityDays, false);
 
   useEffect(() => {
-    if (user?.displayName && !studentName) {
-      setStudentName(user.displayName);
+    const fallbackName = user?.displayName || user?.email?.split('@')[0] || '';
+    if (fallbackName && !studentName) {
+      setStudentName(fallbackName);
     }
   }, [user, studentName]);
 
@@ -88,18 +91,14 @@ export default function CheckoutModal({
   const handleSubmitProof = async (e) => {
     e.preventDefault();
     setError('');
-    if (!studentName.trim()) {
-      setError('Please write your full name.');
-      return;
-    }
-    if (!studentPhone.trim() || studentPhone.replace(/\D/g, '').length < 10) {
-      setError('Please enter your 10-digit mobile / WhatsApp number.');
-      return;
-    }
     if (!proofFile) {
-      setError('Please upload your payment screenshot before submitting.');
+      setError('Please attach your payment screenshot before submitting.');
       return;
     }
+
+    const finalName =
+      studentName.trim() || user?.displayName || user?.email?.split('@')[0] || 'Student';
+    const finalPhone = studentPhone.replace(/\D/g, '');
 
     setSubmitting(true);
     try {
@@ -111,8 +110,8 @@ export default function CheckoutModal({
       const payload = {
         uid: user.uid,
         studentEmail: user.email || '',
-        studentName: studentName.trim(),
-        studentPhone: studentPhone.replace(/\D/g, ''),
+        studentName: finalName,
+        studentPhone: finalPhone,
         courseId: course.id,
         courseTitle: course.title,
         amount: price,
@@ -137,13 +136,17 @@ export default function CheckoutModal({
 
   const whatsappConfirmUrl = doneRequest
     ? `https://wa.me/91${INSTITUTE_INFO.phone}?text=${encodeURIComponent(
-        `*Medhawi Tutorial — Course Payment Submitted*\nCourse: ${course.title}\nAmount: ${formatRupees(
-          price
-        )} (${validityLabel})\nStudent Name: ${doneRequest.studentName}\nEmail: ${
-          doneRequest.studentEmail
-        }\nPhone: ${
-          doneRequest.studentPhone
-        }\nPayment screenshot uploaded on website. Please approve my course access.`
+        [
+          `*Medhawi Tutorial — Course Payment Submitted*`,
+          `Course: ${course.title}`,
+          `Amount: ${formatRupees(price)} (${validityLabel})`,
+          `Student Name: ${doneRequest.studentName}`,
+          `Email: ${doneRequest.studentEmail}`,
+          doneRequest.studentPhone ? `Phone: ${doneRequest.studentPhone}` : null,
+          `Payment screenshot uploaded on website. Please approve my course access.`,
+        ]
+          .filter(Boolean)
+          .join('\n')
       )}`
     : '';
 
@@ -188,8 +191,8 @@ export default function CheckoutModal({
               </span>
               <h3>Pay {formatRupees(price)} for {course.title}</h3>
               <p>
-                Scan the QR or pay via PhonePe / GPay / Paytm, then upload your payment screenshot
-                with your name below.
+                Scan the QR or pay via PhonePe / GPay / Paytm, then attach your payment screenshot
+                below and submit — no UTR or transaction ID needed.
               </p>
             </div>
 
@@ -226,34 +229,13 @@ export default function CheckoutModal({
             </div>
 
             <form onSubmit={handleSubmitProof} className="checkout-form">
-              <div className="form-row">
-                <label>
-                  Student Full Name *
-                  <input
-                    type="text"
-                    placeholder="Write your full name"
-                    value={studentName}
-                    onChange={(e) => setStudentName(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Mobile / WhatsApp Number *
-                  <input
-                    type="tel"
-                    placeholder="10-digit mobile number"
-                    value={studentPhone}
-                    onChange={(e) => setStudentPhone(e.target.value)}
-                  />
-                </label>
-              </div>
-
               <label className="screenshot-dropzone">
                 <div className="dropzone-header">
                   <Upload size={16} />
                   <span>
                     {proofFile
                       ? `Selected: ${proofFile.name}`
-                      : 'Upload Payment Screenshot * (Tap to Choose)'}
+                      : 'Attach Payment Screenshot * (Tap to Upload)'}
                   </span>
                 </div>
                 <input
@@ -269,10 +251,31 @@ export default function CheckoutModal({
                 ) : (
                   <div className="dropzone-hint">
                     <ImageIcon size={20} />
-                    <span>JPG / PNG screenshot from PhonePe, GPay, Paytm or UPI app</span>
+                    <span>Only attach your payment screenshot (JPG / PNG) — no UTR required</span>
                   </div>
                 )}
               </label>
+
+              <div className="form-row">
+                <label>
+                  Your Name (Auto-filled)
+                  <input
+                    type="text"
+                    placeholder="Your full name"
+                    value={studentName}
+                    onChange={(e) => setStudentName(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Mobile / WhatsApp (Optional)
+                  <input
+                    type="tel"
+                    placeholder="Optional 10-digit number"
+                    value={studentPhone}
+                    onChange={(e) => setStudentPhone(e.target.value)}
+                  />
+                </label>
+              </div>
 
               {error && <div className="form-error">{error}</div>}
 
