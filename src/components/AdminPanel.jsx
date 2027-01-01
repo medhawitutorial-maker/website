@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Timestamp,
   addDoc,
@@ -104,6 +104,8 @@ export default function AdminPanel({
   const [lessonNotesFile, setLessonNotesFile] = useState(null);
   const [uploadPct, setUploadPct] = useState(0);
   const [uploadingLesson, setUploadingLesson] = useState(false);
+  const lessonUploadTaskRef = useRef(null);
+  const lessonUploadCancelledRef = useRef(false);
 
   // Free YouTube video state
   const [ytTitle, setYtTitle] = useState('');
@@ -126,6 +128,8 @@ export default function AdminPanel({
   const [csYoutubeUrl, setCsYoutubeUrl] = useState('');
   const [csUploadPct, setCsUploadPct] = useState(0);
   const [savingCs, setSavingCs] = useState(false);
+  const csUploadTaskRef = useRef(null);
+  const csUploadCancelledRef = useRef(false);
 
   // Approvals, Enrolled Students & Manual Unlock state
   const [requests, setRequests] = useState([]);
@@ -251,6 +255,17 @@ export default function AdminPanel({
   useEffect(() => {
     if (isOpen) {
       loadApprovalsAndEnrollments();
+    } else {
+      if (lessonUploadTaskRef.current) {
+        lessonUploadCancelledRef.current = true;
+        lessonUploadTaskRef.current.cancel();
+        lessonUploadTaskRef.current = null;
+      }
+      if (csUploadTaskRef.current) {
+        csUploadCancelledRef.current = true;
+        csUploadTaskRef.current.cancel();
+        csUploadTaskRef.current = null;
+      }
     }
   }, [isOpen]);
 
@@ -455,29 +470,51 @@ export default function AdminPanel({
 
     setUploadingLesson(true);
     setUploadPct(0);
+    lessonUploadCancelledRef.current = false;
+    let videoStoragePath = '';
     try {
       const cleanVideoName = lessonVideoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const videoStoragePath = `paid-videos/${selectedCourseId}/${Date.now()}_${cleanVideoName}`;
+      videoStoragePath = `paid-videos/${selectedCourseId}/${Date.now()}_${cleanVideoName}`;
       const videoRef = ref(storage, videoStoragePath);
 
       await new Promise((resolve, reject) => {
         const task = uploadBytesResumable(videoRef, lessonVideoFile);
+        lessonUploadTaskRef.current = task;
         task.on(
           'state_changed',
           (snap) => {
             const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
             setUploadPct(pct);
           },
-          reject,
-          resolve
+          (err) => {
+            lessonUploadTaskRef.current = null;
+            reject(err);
+          },
+          () => {
+            lessonUploadTaskRef.current = null;
+            resolve();
+          }
         );
       });
+
+      if (lessonUploadCancelledRef.current) {
+        await safeDeleteStorageFile(videoStoragePath);
+        return;
+      }
 
       let notesPath = '';
       if (lessonNotesFile) {
         const cleanNotes = lessonNotesFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         notesPath = `course-notes/${selectedCourseId}/${Date.now()}_${cleanNotes}`;
         await uploadBytes(ref(storage, notesPath), lessonNotesFile);
+      }
+
+      if (lessonUploadCancelledRef.current) {
+        await Promise.all([
+          safeDeleteStorageFile(videoStoragePath),
+          safeDeleteStorageFile(notesPath),
+        ]);
+        return;
       }
 
       const lessonRef = await addDoc(collection(db, 'courses', selectedCourseId, 'lessons'), {
@@ -505,14 +542,30 @@ export default function AdminPanel({
       await loadLessonsForCourse(selectedCourseId);
       notify('Paid video uploaded & locked securely in Firebase Storage!');
     } catch (err) {
-      const code = err?.code ? ` (${err.code})` : '';
-      setErrorMsg(
-        `${err?.message || 'Video upload failed.'}${code} — Make sure you are signed in as ${
-          'medhawitutorial@gmail.com'
-        } and Firebase Storage is active.`
-      );
+      if (err?.code === 'storage/canceled' || lessonUploadCancelledRef.current) {
+        await safeDeleteStorageFile(videoStoragePath);
+        setLessonVideoFile(null);
+        setUploadPct(0);
+        setFileResetKey((k) => k + 1);
+        notify('Video upload cancelled — not uploaded to server.');
+      } else {
+        const code = err?.code ? ` (${err.code})` : '';
+        setErrorMsg(
+          `${err?.message || 'Video upload failed.'}${code} — Make sure you are signed in as ${
+            'medhawitutorial@gmail.com'
+          } and Firebase Storage is active.`
+        );
+      }
     } finally {
+      lessonUploadTaskRef.current = null;
       setUploadingLesson(false);
+    }
+  };
+
+  const handleCancelLessonUpload = () => {
+    lessonUploadCancelledRef.current = true;
+    if (lessonUploadTaskRef.current) {
+      lessonUploadTaskRef.current.cancel();
     }
   };
 
@@ -593,33 +646,47 @@ export default function AdminPanel({
 
     setSavingCs(true);
     setCsUploadPct(0);
+    csUploadCancelledRef.current = false;
+    let uploadedVideoPath = '';
     try {
       let posterUrl = '';
       let videoUrl = '';
 
-      if (csPosterFile) {
-        const cleanPoster = csPosterFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const pRef = ref(storage, `coming-soon/posters/${Date.now()}_${cleanPoster}`);
-        await uploadBytes(pRef, csPosterFile);
-        posterUrl = await getDownloadURL(pRef);
-      }
-
       if (csMediaType === 'video' && csVideoFile) {
         const cleanVideo = csVideoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const vRef = ref(storage, `coming-soon/videos/${Date.now()}_${cleanVideo}`);
+        uploadedVideoPath = `coming-soon/videos/${Date.now()}_${cleanVideo}`;
+        const vRef = ref(storage, uploadedVideoPath);
         await new Promise((resolve, reject) => {
           const task = uploadBytesResumable(vRef, csVideoFile);
+          csUploadTaskRef.current = task;
           task.on(
             'state_changed',
             (snap) => {
               const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
               setCsUploadPct(pct);
             },
-            reject,
-            resolve
+            (err) => {
+              csUploadTaskRef.current = null;
+              reject(err);
+            },
+            () => {
+              csUploadTaskRef.current = null;
+              resolve();
+            }
           );
         });
+        if (csUploadCancelledRef.current) {
+          await safeDeleteStorageFile(uploadedVideoPath);
+          return;
+        }
         videoUrl = await getDownloadURL(vRef);
+      }
+
+      if (csPosterFile) {
+        const cleanPoster = csPosterFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const pRef = ref(storage, `coming-soon/posters/${Date.now()}_${cleanPoster}`);
+        await uploadBytes(pRef, csPosterFile);
+        posterUrl = await getDownloadURL(pRef);
       }
 
       await addDoc(collection(db, 'comingSoon'), {
@@ -646,9 +713,25 @@ export default function AdminPanel({
       notify('Coming Soon launch published to Home Page!');
       if (onRefreshData) await onRefreshData();
     } catch (err) {
-      setErrorMsg(err?.message || 'Could not publish Coming Soon item.');
+      if (err?.code === 'storage/canceled' || csUploadCancelledRef.current) {
+        await safeDeleteStorageFile(uploadedVideoPath);
+        setCsVideoFile(null);
+        setCsUploadPct(0);
+        setFileResetKey((k) => k + 1);
+        notify('Coming Soon video upload cancelled — not uploaded to server.');
+      } else {
+        setErrorMsg(err?.message || 'Could not publish Coming Soon item.');
+      }
     } finally {
+      csUploadTaskRef.current = null;
       setSavingCs(false);
+    }
+  };
+
+  const handleCancelCsUpload = () => {
+    csUploadCancelledRef.current = true;
+    if (csUploadTaskRef.current) {
+      csUploadTaskRef.current.cancel();
     }
   };
 
@@ -1278,17 +1361,37 @@ export default function AdminPanel({
                             style={{ width: `${uploadPct}%` }}
                           />
                         </div>
-                        <span>Uploading to Firebase Storage: {uploadPct}%</span>
+                        <div className="upload-progress-row">
+                          <span>Uploading to Firebase Storage: {uploadPct}%</span>
+                          <button
+                            type="button"
+                            className="btn-cancel-upload"
+                            onClick={handleCancelLessonUpload}
+                          >
+                            <XCircle size={14} /> Cancel Upload
+                          </button>
+                        </div>
                       </div>
                     )}
 
-                    <button type="submit" className="btn btn-saffron" disabled={uploadingLesson}>
-                      {uploadingLesson
-                        ? 'Uploading...'
-                        : lessonMode === 'paid'
-                        ? 'Upload Paid Video'
-                        : 'Add Free YouTube Preview'}
-                    </button>
+                    <div className="upi-btn-row">
+                      <button type="submit" className="btn btn-saffron" disabled={uploadingLesson}>
+                        {uploadingLesson
+                          ? `Uploading (${uploadPct}%)...`
+                          : lessonMode === 'paid'
+                          ? 'Upload Paid Video'
+                          : 'Add Free YouTube Preview'}
+                      </button>
+                      {uploadingLesson && lessonMode === 'paid' && (
+                        <button
+                          type="button"
+                          className="btn btn-dark-outline"
+                          onClick={handleCancelLessonUpload}
+                        >
+                          <XCircle size={15} /> Cancel
+                        </button>
+                      )}
+                    </div>
                   </form>
 
                   <div className="admin-list-block">
@@ -1547,7 +1650,16 @@ export default function AdminPanel({
                     <div className="mock-progress-bar">
                       <div className="mock-progress-fill" style={{ width: `${csUploadPct}%` }} />
                     </div>
-                    <span>Uploading Coming Soon video: {csUploadPct}%</span>
+                    <div className="upload-progress-row">
+                      <span>Uploading Coming Soon video: {csUploadPct}%</span>
+                      <button
+                        type="button"
+                        className="btn-cancel-upload"
+                        onClick={handleCancelCsUpload}
+                      >
+                        <XCircle size={14} /> Cancel Upload
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -1561,9 +1673,24 @@ export default function AdminPanel({
                   />
                 </label>
 
-                <button type="submit" className="btn btn-saffron" disabled={savingCs}>
-                  {savingCs ? 'Publishing to Home Page...' : 'Publish to Home Page'}
-                </button>
+                <div className="upi-btn-row">
+                  <button type="submit" className="btn btn-saffron" disabled={savingCs}>
+                    {savingCs
+                      ? csMediaType === 'video'
+                        ? `Uploading (${csUploadPct}%)...`
+                        : 'Publishing to Home Page...'
+                      : 'Publish to Home Page'}
+                  </button>
+                  {savingCs && csMediaType === 'video' && (
+                    <button
+                      type="button"
+                      className="btn btn-dark-outline"
+                      onClick={handleCancelCsUpload}
+                    >
+                      <XCircle size={15} /> Cancel
+                    </button>
+                  )}
+                </div>
               </form>
             </div>
 
